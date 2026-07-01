@@ -1,0 +1,85 @@
+import type { VentaRegistrada } from '../services/sales-repo';
+import { formatoCOP, fechaHora } from '@/shared/lib/format';
+
+const METODO_LABEL: Record<string, string> = {
+  efectivo: 'Efectivo',
+  transferencia: 'Transferencia',
+  credito: 'Crédito (fiado)',
+};
+
+interface ReceiptModalProps {
+  venta: VentaRegistrada;
+  vendedorNombre: string;
+  clienteNombre?: string | null;
+  negocioNombre?: string;
+  onClose: () => void;
+}
+
+export function ReceiptModal({
+  venta,
+  vendedorNombre,
+  clienteNombre,
+  negocioNombre = 'NegocIA POS',
+  onClose,
+}: ReceiptModalProps) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
+      <div className="w-full max-w-sm rounded-2xl bg-gray-900 p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-green-400">✓ Venta registrada</h3>
+          <span className="text-sm text-gray-400">{formatoCOP(venta.total)}</span>
+        </div>
+
+        {/* Recibo: fondo blanco tipo ticket. Es lo único que se imprime (#recibo). */}
+        <div
+          id="recibo"
+          className="mx-auto max-w-xs rounded-lg bg-white px-5 py-4 font-mono text-xs text-black"
+        >
+          <p className="text-center text-sm font-bold uppercase">{negocioNombre}</p>
+          <p className="mt-1 text-center text-[11px]">Recibo de venta</p>
+          <div className="my-2 border-t border-dashed border-gray-400" />
+          <p>{fechaHora(venta.fecha)}</p>
+          <p>Atendió: {vendedorNombre}</p>
+          {clienteNombre && <p>Cliente: {clienteNombre}</p>}
+          <div className="my-2 border-t border-dashed border-gray-400" />
+
+          {venta.items.map((it, i) => (
+            <div key={i} className="mb-1">
+              <p>{it.nombre}</p>
+              <div className="flex justify-between">
+                <span>
+                  {it.cantidad} x {formatoCOP(it.precioUnit)}
+                </span>
+                <span>{formatoCOP(it.cantidad * it.precioUnit)}</span>
+              </div>
+            </div>
+          ))}
+
+          <div className="my-2 border-t border-dashed border-gray-400" />
+          <div className="flex justify-between text-sm font-bold">
+            <span>TOTAL</span>
+            <span>{formatoCOP(venta.total)}</span>
+          </div>
+          <p className="mt-1">Pago: {METODO_LABEL[venta.metodoPago] ?? venta.metodoPago}</p>
+          <div className="my-2 border-t border-dashed border-gray-400" />
+          <p className="text-center text-[11px]">¡Gracias por su compra!</p>
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={() => window.print()}
+            className="flex-1 rounded-lg bg-gray-800 py-3 text-gray-200 hover:bg-gray-700"
+          >
+            🖨 Imprimir
+          </button>
+          <button
+            onClick={onClose}
+            className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-500"
+          >
+            Nueva venta
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

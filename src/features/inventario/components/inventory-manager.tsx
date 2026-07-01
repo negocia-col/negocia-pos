@@ -1,0 +1,288 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  listarProductos,
+  buscarPorCodigoBarras,
+  desactivarProducto,
+  reactivarProducto,
+  type Producto,
+} from '../services/products-repo';
+import { listarCategorias, type Categoria } from '../services/categories-repo';
+import { listarProveedores, type Proveedor } from '../services/suppliers-repo';
+import { BarcodeInput } from '@/shared/components/barcode-input';
+import { formatoCOP } from '@/shared/lib/format';
+import { ProductForm } from './product-form';
+import { CategoriesManager } from './categories-manager';
+import { SuppliersManager } from './suppliers-manager';
+
+type Edicion = Producto | 'nuevo' | null;
+
+export function InventoryManager() {
+  const [productos, setProductos] = useState<Producto[]>([]);
+  const [cats, setCats] = useState<Categoria[]>([]);
+  const [provs, setProvs] = useState<Proveedor[]>([]);
+  const [filtro, setFiltro] = useState('');
+  const [soloStockBajo, setSoloStockBajo] = useState(false);
+  const [verInactivos, setVerInactivos] = useState(false);
+  const [editando, setEditando] = useState<Edicion>(null);
+  const [codigoInicial, setCodigoInicial] = useState('');
+  const [resaltado, setResaltado] = useState<string | null>(null);
+  const [sinCoincidencia, setSinCoincidencia] = useState<string | null>(null);
+  const [gestor, setGestor] = useState<'categorias' | 'proveedores' | null>(null);
+
+  async function recargar() {
+    const [p, c, s] = await Promise.all([
+      listarProductos(verInactivos),
+      listarCategorias(),
+      listarProveedores(),
+    ]);
+    setProductos(p);
+    setCats(c);
+    setProvs(s);
+  }
+
+  useEffect(() => {
+    recargar();
+  }, [verInactivos]);
+
+  const bajoStock = useMemo(
+    () => productos.filter((p) => p.activo && p.bajoStock).length,
+    [productos]
+  );
+
+  const visibles = useMemo(() => {
+    const q = filtro.trim().toLowerCase();
+    return productos.filter((p) => {
+      if (soloStockBajo && !p.bajoStock) return false;
+      if (!q) return true;
+      return (
+        p.nombre.toLowerCase().includes(q) ||
+        (p.codigoBarras?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [productos, filtro, soloStockBajo]);
+
+  /** Enter del lector USB: lookup exacto. Encontrado → resaltar; sin match → ofrecer crear. */
+  async function alEscanear(codigo: string) {
+    setSinCoincidencia(null);
+    const encontrado = await buscarPorCodigoBarras(codigo);
+    if (encontrado) {
+      setResaltado(encontrado.id);
+      setFiltro('');
+      setTimeout(() => setResaltado(null), 2500);
+    } else {
+      setSinCoincidencia(codigo);
+    }
+  }
+
+  function nuevoConCodigo(codigo: string) {
+    setCodigoInicial(codigo);
+    setSinCoincidencia(null);
+    setEditando('nuevo');
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl p-6">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-white">Inventario</h2>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setGestor('categorias')}
+            className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700"
+          >
+            Categorías
+          </button>
+          <button
+            onClick={() => setGestor('proveedores')}
+            className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700"
+          >
+            Proveedores
+          </button>
+          <button
+            onClick={() => {
+              setCodigoInicial('');
+              setEditando('nuevo');
+            }}
+            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-500"
+          >
+            + Nuevo producto
+          </button>
+        </div>
+      </div>
+
+      <div className="mb-3">
+        <BarcodeInput value={filtro} onChange={setFiltro} onScan={alEscanear} />
+      </div>
+
+      {sinCoincidencia && (
+        <div className="mb-3 flex items-center justify-between rounded-xl border border-amber-700/50 bg-amber-900/20 px-4 py-3">
+          <span className="text-sm text-amber-300">
+            No hay ningún producto con el código{' '}
+            <span className="font-mono font-semibold">{sinCoincidencia}</span>.
+          </span>
+          <button
+            onClick={() => nuevoConCodigo(sinCoincidencia)}
+            className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-500"
+          >
+            Crear con este código
+          </button>
+        </div>
+      )}
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <FiltroChip activo={!soloStockBajo} onClick={() => setSoloStockBajo(false)}>
+          Todos ({productos.filter((p) => p.activo).length})
+        </FiltroChip>
+        <FiltroChip activo={soloStockBajo} onClick={() => setSoloStockBajo(true)} alerta={bajoStock > 0}>
+          ⚠ Bajo stock ({bajoStock})
+        </FiltroChip>
+        <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-gray-400">
+          <input
+            type="checkbox"
+            checked={verInactivos}
+            onChange={(e) => setVerInactivos(e.target.checked)}
+            className="accent-green-500"
+          />
+          Ver inactivos
+        </label>
+      </div>
+
+      {visibles.length === 0 ? (
+        <p className="rounded-xl bg-gray-900 px-5 py-8 text-center text-sm text-gray-500">
+          {productos.length === 0
+            ? 'Aún no hay productos. Crea el primero o escanea un código.'
+            : 'Ningún producto coincide con el filtro.'}
+        </p>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-gray-800">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-900 text-left text-xs uppercase text-gray-500">
+              <tr>
+                <th className="px-4 py-3 font-medium">Producto</th>
+                <th className="px-4 py-3 font-medium">Categoría</th>
+                <th className="px-4 py-3 text-right font-medium">Precio</th>
+                <th className="px-4 py-3 text-right font-medium">Stock</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody>
+              {visibles.map((p) => (
+                <tr
+                  key={p.id}
+                  className={`border-t border-gray-800 transition-colors ${
+                    resaltado === p.id ? 'bg-green-900/40' : 'bg-gray-950 hover:bg-gray-900/60'
+                  } ${!p.activo ? 'opacity-50' : ''}`}
+                >
+                  <td className="px-4 py-3">
+                    <p className={`font-medium ${p.activo ? 'text-white' : 'line-through'}`}>
+                      {p.nombre}
+                    </p>
+                    {p.codigoBarras && (
+                      <span className="font-mono text-xs text-gray-500">{p.codigoBarras}</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-gray-400">{p.categoriaNombre ?? '—'}</td>
+                  <td className="px-4 py-3 text-right font-medium text-white">
+                    {formatoCOP(p.precio)}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <span
+                      className={
+                        p.bajoStock ? 'font-semibold text-amber-400' : 'text-gray-300'
+                      }
+                    >
+                      {p.stock}
+                      {p.bajoStock && <span className="ml-1">⚠</span>}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        onClick={() => setEditando(p)}
+                        className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
+                      >
+                        Editar
+                      </button>
+                      {p.activo ? (
+                        <button
+                          onClick={() => desactivarProducto(p.id).then(recargar)}
+                          className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-700"
+                        >
+                          Desactivar
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => reactivarProducto(p.id).then(recargar)}
+                          className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-green-400 hover:bg-gray-700"
+                        >
+                          Reactivar
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {editando && (
+        <ProductForm
+          producto={editando === 'nuevo' ? null : editando}
+          categorias={cats}
+          proveedores={provs}
+          codigoInicial={editando === 'nuevo' ? codigoInicial : undefined}
+          onClose={() => setEditando(null)}
+          onSaved={() => {
+            setEditando(null);
+            recargar();
+          }}
+        />
+      )}
+
+      {gestor === 'categorias' && (
+        <CategoriesManager
+          onClose={() => {
+            setGestor(null);
+            recargar();
+          }}
+        />
+      )}
+      {gestor === 'proveedores' && (
+        <SuppliersManager
+          onClose={() => {
+            setGestor(null);
+            recargar();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function FiltroChip({
+  activo,
+  alerta,
+  onClick,
+  children,
+}: {
+  activo: boolean;
+  alerta?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+        activo
+          ? alerta
+            ? 'bg-amber-600 text-white'
+            : 'bg-green-600 text-white'
+          : 'bg-gray-800 text-gray-400 hover:text-white'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}

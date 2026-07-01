@@ -1,0 +1,276 @@
+import { useState } from 'react';
+import {
+  crearProducto,
+  editarProducto,
+  type Producto,
+  type DatosProducto,
+} from '../services/products-repo';
+import { crearCategoria, type Categoria } from '../services/categories-repo';
+import { crearProveedor, type Proveedor } from '../services/suppliers-repo';
+
+interface ProductFormProps {
+  producto: Producto | null;
+  categorias: Categoria[];
+  proveedores: Proveedor[];
+  /** Código prellenado al crear desde un escaneo sin coincidencia. */
+  codigoInicial?: string;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+export function ProductForm({
+  producto,
+  categorias,
+  proveedores,
+  codigoInicial,
+  onClose,
+  onSaved,
+}: ProductFormProps) {
+  const esNuevo = producto === null;
+  const [nombre, setNombre] = useState(producto?.nombre ?? '');
+  const [codigoBarras, setCodigoBarras] = useState(
+    producto?.codigoBarras ?? codigoInicial ?? ''
+  );
+  const [categoriaId, setCategoriaId] = useState(producto?.categoriaId ?? '');
+  const [proveedorId, setProveedorId] = useState(producto?.proveedorId ?? '');
+  const [costo, setCosto] = useState(producto ? String(producto.costo) : '');
+  const [precio, setPrecio] = useState(producto ? String(producto.precio) : '');
+  const [stock, setStock] = useState(producto ? String(producto.stock) : '');
+  const [stockMin, setStockMin] = useState(producto ? String(producto.stockMin) : '');
+  const [cats, setCats] = useState(categorias);
+  const [provs, setProvs] = useState(proveedores);
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  function num(v: string): number {
+    const n = parseFloat(v.replace(',', '.'));
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  async function guardar() {
+    if (!nombre.trim()) return setError('El nombre es obligatorio');
+    if (num(precio) <= 0) return setError('El precio de venta debe ser mayor a 0');
+    setGuardando(true);
+    const data: DatosProducto = {
+      nombre,
+      codigoBarras,
+      categoriaId: categoriaId || null,
+      proveedorId: proveedorId || null,
+      costo: num(costo),
+      precio: num(precio),
+      stock: num(stock),
+      stockMin: num(stockMin),
+    };
+    try {
+      if (esNuevo) await crearProducto(data);
+      else await editarProducto(producto.id, data);
+      onSaved();
+    } catch (e) {
+      setError(String(e));
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
+      <div className="max-h-[90vh] w-full max-w-md overflow-auto rounded-2xl bg-gray-900 p-6">
+        <h3 className="mb-4 text-lg font-semibold text-white">
+          {esNuevo ? 'Nuevo producto' : 'Editar producto'}
+        </h3>
+        <div className="flex flex-col gap-3">
+          <Campo label="Nombre">
+            <input
+              autoFocus
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              placeholder="Ej: Coca-Cola 400ml"
+              className={inputCls}
+            />
+          </Campo>
+
+          <Campo label="Código de barras (opcional)">
+            <input
+              value={codigoBarras}
+              onChange={(e) => setCodigoBarras(e.target.value)}
+              placeholder="Escanea o escribe el código"
+              className={inputCls}
+            />
+          </Campo>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Campo label="Costo">
+              <input
+                value={costo}
+                onChange={(e) => setCosto(e.target.value)}
+                inputMode="decimal"
+                placeholder="0"
+                className={inputCls}
+              />
+            </Campo>
+            <Campo label="Precio de venta">
+              <input
+                value={precio}
+                onChange={(e) => setPrecio(e.target.value)}
+                inputMode="decimal"
+                placeholder="0"
+                className={inputCls}
+              />
+            </Campo>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Campo label="Stock actual">
+              <input
+                value={stock}
+                onChange={(e) => setStock(e.target.value)}
+                inputMode="decimal"
+                placeholder="0"
+                className={inputCls}
+              />
+            </Campo>
+            <Campo label="Stock mínimo (alerta)">
+              <input
+                value={stockMin}
+                onChange={(e) => setStockMin(e.target.value)}
+                inputMode="decimal"
+                placeholder="0"
+                className={inputCls}
+              />
+            </Campo>
+          </div>
+
+          <SelectConAgregar
+            label="Categoría"
+            valor={categoriaId}
+            opciones={cats.map((c) => ({ id: c.id, nombre: c.nombre }))}
+            onSelect={setCategoriaId}
+            onAgregar={async (nombre) => {
+              const c = await crearCategoria(nombre);
+              setCats((prev) => [...prev, c].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+              setCategoriaId(c.id);
+            }}
+          />
+
+          <SelectConAgregar
+            label="Proveedor"
+            valor={proveedorId}
+            opciones={provs.map((p) => ({ id: p.id, nombre: p.nombre }))}
+            onSelect={setProveedorId}
+            onAgregar={async (nombre) => {
+              const p = await crearProveedor({ nombre });
+              setProvs((prev) => [...prev, p].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+              setProveedorId(p.id);
+            }}
+          />
+
+          {error && <p className="text-sm text-red-400">{error}</p>}
+
+          <div className="mt-2 flex gap-2">
+            <button
+              onClick={onClose}
+              className="flex-1 rounded-lg bg-gray-800 py-3 text-gray-300 hover:bg-gray-700"
+            >
+              Cancelar
+            </button>
+            <button
+              onClick={guardar}
+              disabled={guardando}
+              className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-500 disabled:opacity-40"
+            >
+              {guardando ? 'Guardando…' : 'Guardar'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const inputCls =
+  'w-full rounded-lg bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500';
+
+function Campo({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-xs text-gray-400">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function SelectConAgregar({
+  label,
+  valor,
+  opciones,
+  onSelect,
+  onAgregar,
+}: {
+  label: string;
+  valor: string;
+  opciones: { id: string; nombre: string }[];
+  onSelect: (id: string) => void;
+  onAgregar: (nombre: string) => Promise<void>;
+}) {
+  const [agregando, setAgregando] = useState(false);
+  const [nuevo, setNuevo] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+
+  async function confirmar() {
+    if (!nuevo.trim() || ocupado) return;
+    setOcupado(true);
+    try {
+      await onAgregar(nuevo.trim());
+      setNuevo('');
+      setAgregando(false);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Campo label={label}>
+      {agregando ? (
+        <div className="flex gap-2">
+          <input
+            autoFocus
+            value={nuevo}
+            onChange={(e) => setNuevo(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && confirmar()}
+            placeholder={`Nueva ${label.toLowerCase()}`}
+            className={inputCls}
+          />
+          <button
+            onClick={confirmar}
+            disabled={ocupado}
+            className="rounded-lg bg-green-600 px-4 text-sm font-medium text-white hover:bg-green-500 disabled:opacity-40"
+          >
+            Añadir
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <select
+            value={valor}
+            onChange={(e) => onSelect(e.target.value)}
+            className={`${inputCls} flex-1`}
+          >
+            <option value="">— Sin {label.toLowerCase()} —</option>
+            {opciones.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nombre}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => setAgregando(true)}
+            className="rounded-lg bg-gray-800 px-3 text-sm text-green-400 hover:bg-gray-700"
+            title={`Nueva ${label.toLowerCase()}`}
+          >
+            + Nueva
+          </button>
+        </div>
+      )}
+    </Campo>
+  );
+}

@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Identidad NegocIA: tipografía Inter en toda la app + suavizado y selección de marca. */
+html,
+body {
+  font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: #0f0f0e;
+}
+::selection {
+  background-color: rgba(132, 166, 107, 0.3); /* verde de marca translúcido */
+}
+
+/* Al imprimir/guardar PDF: ocultar la app y mostrar solo el documento (recibo o cotización). */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #recibo,
+  #recibo *,
+  #cotizacion,
+  #cotizacion *,
+  #reporte,
+  #reporte * {
+    visibility: visible;
+  }
+  #recibo,
+  #cotizacion,
+  #reporte {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    color: #000;
+    background: #fff;
+  }
+}

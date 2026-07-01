@@ -1,0 +1,187 @@
+import {
+  sqliteTable,
+  text,
+  integer,
+  real,
+} from 'drizzle-orm/sqlite-core';
+
+export const business = sqliteTable('business', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  nombre: text('nombre').notNull(),
+  nit: text('nit'),
+  direccion: text('direccion'),
+  telefono: text('telefono'),
+  logoUrl: text('logo_url'),
+  reciboConfig: text('recibo_config'),
+});
+
+export const users = sqliteTable('users', {
+  id: text('id').primaryKey(),
+  nombre: text('nombre').notNull(),
+  pinHash: text('pin_hash').notNull(),
+  rol: text('rol', { enum: ['admin', 'vendedor'] }).notNull().default('vendedor'),
+  activo: integer('activo', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+});
+
+export const categories = sqliteTable('categories', {
+  id: text('id').primaryKey(),
+  nombre: text('nombre').notNull(),
+});
+
+export const suppliers = sqliteTable('suppliers', {
+  id: text('id').primaryKey(),
+  nombre: text('nombre').notNull(),
+  telefono: text('telefono'),
+  contacto: text('contacto'),
+  notas: text('notas'),
+  // synced=false → pendiente de subir a la nube (puente PRP-014).
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const products = sqliteTable('products', {
+  id: text('id').primaryKey(),
+  codigoBarras: text('codigo_barras'),
+  nombre: text('nombre').notNull(),
+  categoriaId: text('categoria_id').references(() => categories.id),
+  proveedorId: text('proveedor_id').references(() => suppliers.id),
+  costo: real('costo').notNull().default(0),
+  precio: real('precio').notNull(),
+  stock: real('stock').notNull().default(0),
+  stockMin: real('stock_min').notNull().default(0),
+  activo: integer('activo', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const customers = sqliteTable('customers', {
+  id: text('id').primaryKey(),
+  nombre: text('nombre').notNull(),
+  telefono: text('telefono'),
+  direccion: text('direccion'),
+  notas: text('notas'),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const sales = sqliteTable('sales', {
+  id: text('id').primaryKey(),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  vendedorId: text('vendedor_id').references(() => users.id),
+  clienteId: text('cliente_id').references(() => customers.id),
+  total: real('total').notNull(),
+  metodoPago: text('metodo_pago', {
+    enum: ['efectivo', 'transferencia', 'credito'],
+  }).notNull(),
+  esCredito: integer('es_credito', { mode: 'boolean' }).notNull().default(false),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const saleItems = sqliteTable('sale_items', {
+  id: text('id').primaryKey(),
+  saleId: text('sale_id').notNull().references(() => sales.id),
+  productId: text('product_id').notNull().references(() => products.id),
+  cantidad: real('cantidad').notNull(),
+  precioUnit: real('precio_unit').notNull(),
+  subtotal: real('subtotal').notNull(),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const expenses = sqliteTable('expenses', {
+  id: text('id').primaryKey(),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  categoria: text('categoria').notNull(),
+  monto: real('monto').notNull(),
+  descripcion: text('descripcion'),
+  vendedorId: text('vendedor_id').references(() => users.id),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const credits = sqliteTable('credits', {
+  id: text('id').primaryKey(),
+  clienteId: text('cliente_id').notNull().references(() => customers.id),
+  saleId: text('sale_id').references(() => sales.id),
+  montoTotal: real('monto_total').notNull(),
+  saldo: real('saldo').notNull(),
+  estado: text('estado', { enum: ['activo', 'pagado'] }).notNull().default('activo'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const creditPayments = sqliteTable('credit_payments', {
+  id: text('id').primaryKey(),
+  creditId: text('credit_id').notNull().references(() => credits.id),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  monto: real('monto').notNull(),
+  vendedorId: text('vendedor_id').references(() => users.id),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const returns = sqliteTable('returns', {
+  id: text('id').primaryKey(),
+  saleId: text('sale_id').notNull().references(() => sales.id),
+  productId: text('product_id').notNull().references(() => products.id),
+  cantidad: real('cantidad').notNull(),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  motivo: text('motivo'),
+  vendedorId: text('vendedor_id').references(() => users.id),
+});
+
+export const wastage = sqliteTable('wastage', {
+  id: text('id').primaryKey(),
+  productId: text('product_id').notNull().references(() => products.id),
+  cantidad: real('cantidad').notNull(),
+  motivo: text('motivo'),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  vendedorId: text('vendedor_id').references(() => users.id),
+});
+
+export const quotes = sqliteTable('quotes', {
+  id: text('id').primaryKey(),
+  clienteNombre: text('cliente_nombre'),
+  items: text('items').notNull(),
+  total: real('total').notNull(),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  vigencia: integer('vigencia', { mode: 'timestamp' }),
+  convertidaASale: integer('convertida_a_sale', { mode: 'boolean' }).default(false),
+});
+
+export const cashBase = sqliteTable('cash_base', {
+  id: text('id').primaryKey(),
+  // fecha NULL = base predeterminada (todos los días); con fecha = ajuste de ese día.
+  fecha: integer('fecha', { mode: 'timestamp' }),
+  monto: real('monto').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+});
+
+export const cashCounts = sqliteTable('cash_counts', {
+  id: text('id').primaryKey(),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  base: real('base').notNull(),
+  ventasEfectivo: real('ventas_efectivo').notNull(),
+  gastos: real('gastos').notNull(),
+  esperado: real('esperado').notNull(),
+  contado: real('contado').notNull(),
+  diferencia: real('diferencia').notNull(),
+  vendedorId: text('vendedor_id').references(() => users.id),
+  nota: text('nota'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+});
+
+export const syncOutbox = sqliteTable('sync_outbox', {
+  id: text('id').primaryKey(),
+  tabla: text('tabla').notNull(),
+  operacion: text('operacion', { enum: ['insert', 'update', 'delete'] }).notNull(),
+  payload: text('payload').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+  sincronizado: integer('sincronizado', { mode: 'boolean' }).notNull().default(false),
+});
+
+// Vínculo del local con su empresa en la nube (1 sola fila, id=1). Puente PRP-014.
+export const cloudLink = sqliteTable('cloud_link', {
+  id: integer('id').primaryKey(),
+  companyId: text('company_id').notNull(),
+  companyName: text('company_name'),
+  serviceToken: text('service_token').notNull(),
+  vinculadoAt: integer('vinculado_at', { mode: 'timestamp' }).notNull(),
+  ultimaSync: integer('ultima_sync', { mode: 'timestamp' }),
+});

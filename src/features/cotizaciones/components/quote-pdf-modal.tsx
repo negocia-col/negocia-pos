@@ -1,0 +1,77 @@
+import type { Cotizacion } from '../services/quotes-repo';
+import { formatoCOP, fechaHora } from '@/shared/lib/format';
+
+interface QuotePdfModalProps {
+  cotizacion: Cotizacion;
+  negocioNombre?: string;
+  onClose: () => void;
+}
+
+export function QuotePdfModal({ cotizacion, negocioNombre = 'NegocIA POS', onClose }: QuotePdfModalProps) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
+      <div className="max-h-[90vh] w-full max-w-md overflow-auto rounded-2xl bg-gray-900 p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-green-400">Cotización</h3>
+          <span className="text-sm text-gray-400">{formatoCOP(cotizacion.total)}</span>
+        </div>
+
+        {/* Documento en fondo blanco: es lo único que se imprime / guarda en PDF (#cotizacion). */}
+        <div id="cotizacion" className="mx-auto max-w-sm rounded-lg bg-white px-6 py-5 text-sm text-black">
+          <p className="text-center text-base font-bold uppercase">{negocioNombre}</p>
+          <p className="mt-0.5 text-center text-xs text-gray-600">COTIZACIÓN</p>
+          <div className="my-3 border-t border-gray-300" />
+          <p className="text-xs">Fecha: {fechaHora(cotizacion.fecha)}</p>
+          {cotizacion.clienteNombre && <p className="text-xs">Cliente: {cotizacion.clienteNombre}</p>}
+          {cotizacion.vigencia && <p className="text-xs">Válida hasta: {fechaHora(cotizacion.vigencia)}</p>}
+          <div className="my-3 border-t border-gray-300" />
+
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-gray-300 text-left">
+                <th className="py-1 font-semibold">Producto</th>
+                <th className="py-1 text-center font-semibold">Cant.</th>
+                <th className="py-1 text-right font-semibold">Precio</th>
+                <th className="py-1 text-right font-semibold">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cotizacion.items.map((it, i) => (
+                <tr key={i} className="border-b border-gray-100">
+                  <td className="py-1 pr-2">{it.nombre}</td>
+                  <td className="py-1 text-center">{it.cantidad}</td>
+                  <td className="py-1 text-right">{formatoCOP(it.precioUnit)}</td>
+                  <td className="py-1 text-right">{formatoCOP(it.cantidad * it.precioUnit)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div className="my-3 border-t border-gray-300" />
+          <div className="flex justify-between text-base font-bold">
+            <span>TOTAL</span>
+            <span>{formatoCOP(cotizacion.total)}</span>
+          </div>
+          <p className="mt-4 text-center text-[11px] text-gray-500">
+            Esta cotización no constituye una venta. Precios sujetos a cambios.
+          </p>
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={() => window.print()}
+            className="flex-1 rounded-lg bg-gray-800 py-3 text-gray-200 hover:bg-gray-700"
+          >
+            🖨 Guardar PDF / Imprimir
+          </button>
+          <button
+            onClick={onClose}
+            className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-500"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

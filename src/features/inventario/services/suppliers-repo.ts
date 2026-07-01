@@ -1,0 +1,57 @@
+import { eq, asc } from 'drizzle-orm';
+import { getDb } from '@/db';
+import { suppliers, products } from '@/db/schema';
+import { newId } from '@/shared/lib/id';
+
+export interface Proveedor {
+  id: string;
+  nombre: string;
+  telefono: string | null;
+  contacto: string | null;
+  notas: string | null;
+}
+
+export interface DatosProveedor {
+  nombre: string;
+  telefono?: string;
+  contacto?: string;
+  notas?: string;
+}
+
+export async function listarProveedores(): Promise<Proveedor[]> {
+  const db = getDb();
+  return db.select().from(suppliers).orderBy(asc(suppliers.nombre));
+}
+
+export async function crearProveedor(data: DatosProveedor): Promise<Proveedor> {
+  const db = getDb();
+  const row = {
+    id: newId(),
+    nombre: data.nombre.trim(),
+    telefono: data.telefono?.trim() || null,
+    contacto: data.contacto?.trim() || null,
+    notas: data.notas?.trim() || null,
+  };
+  await db.insert(suppliers).values(row);
+  return row;
+}
+
+export async function editarProveedor(id: string, data: DatosProveedor): Promise<void> {
+  const db = getDb();
+  await db
+    .update(suppliers)
+    .set({
+      nombre: data.nombre.trim(),
+      telefono: data.telefono?.trim() || null,
+      contacto: data.contacto?.trim() || null,
+      notas: data.notas?.trim() || null,
+    })
+    .where(eq(suppliers.id, id));
+}
+
+/** Borra el proveedor. Los productos que lo usaban quedan sin proveedor (proveedor_id = null). */
+export async function borrarProveedor(id: string): Promise<void> {
+  const db = getDb();
+  await db.update(products).set({ proveedorId: null }).where(eq(products.proveedorId, id));
+  await db.delete(suppliers).where(eq(suppliers.id, id));
+}

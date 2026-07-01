@@ -1,0 +1,344 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  listarProductos,
+  buscarPorCodigoBarras,
+  type Producto,
+} from '@/features/inventario/services/products-repo';
+import { listarClientes, type Cliente } from '@/features/clientes/services/customers-repo';
+import {
+  registrarVenta,
+  type ItemCarrito,
+  type MetodoPago,
+  type VentaRegistrada,
+} from '../services/sales-repo';
+import { BarcodeInput } from '@/shared/components/barcode-input';
+import { formatoCOP } from '@/shared/lib/format';
+import { useAuthStore } from '@/features/auth/store/auth-store';
+import { ReceiptModal } from './receipt-modal';
+import { CustomersManager } from '@/features/clientes/components/customers-manager';
+
+const METODOS: { valor: MetodoPago; etiqueta: string }[] = [
+  { valor: 'efectivo', etiqueta: 'Efectivo' },
+  { valor: 'transferencia', etiqueta: 'Transferencia' },
+  { valor: 'credito', etiqueta: 'Crédito (fiado)' },
+];
+
+export function SalesView() {
+  const vendedor = useAuthStore((s) => s.vendedorActivo);
+  const [productos, setProductos] = useState<Producto[]>([]);
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [filtro, setFiltro] = useState('');
+  const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
+  const [clienteId, setClienteId] = useState<string>('');
+  const [metodoPago, setMetodoPago] = useState<MetodoPago>('efectivo');
+  const [cobrando, setCobrando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [recibo, setRecibo] = useState<VentaRegistrada | null>(null);
+  const [reciboCliente, setReciboCliente] = useState<string | null>(null);
+  const [gestionarClientes, setGestionarClientes] = useState(false);
+
+  async function recargarProductos() {
+    setProductos(await listarProductos());
+  }
+  async function recargarClientes() {
+    setClientes(await listarClientes());
+  }
+  useEffect(() => {
+    recargarProductos();
+    recargarClientes();
+  }, []);
+
+  const visibles = useMemo(() => {
+    const q = filtro.trim().toLowerCase();
+    if (!q) return productos;
+    return productos.filter(
+      (p) =>
+        p.nombre.toLowerCase().includes(q) ||
+        (p.codigoBarras?.toLowerCase().includes(q) ?? false)
+    );
+  }, [productos, filtro]);
+
+  const total = useMemo(
+    () => carrito.reduce((acc, it) => acc + it.cantidad * it.precioUnit, 0),
+    [carrito]
+  );
+
+  /** Stock disponible descontando lo que ya está en el carrito. */
+  function disponible(p: Producto): number {
+    const enCarrito = carrito.find((it) => it.productId === p.id)?.cantidad ?? 0;
+    return p.stock - enCarrito;
+  }
+
+  function agregar(p: Producto) {
+    if (disponible(p) <= 0) {
+      setAviso(`"${p.nombre}" no tiene stock disponible.`);
+      return;
+    }
+    setAviso(null);
+    setCarrito((prev) => {
+      const existente = prev.find((it) => it.productId === p.id);
+      if (existente) {
+        return prev.map((it) =>
+          it.productId === p.id ? { ...it, cantidad: it.cantidad + 1 } : it
+        );
+      }
+      return [...prev, { productId: p.id, nombre: p.nombre, cantidad: 1, precioUnit: p.precio }];
+    });
+  }
+
+  function cambiarCantidad(productId: string, delta: number) {
+    setCarrito((prev) =>
+      prev
+        .map((it) => (it.productId === productId ? { ...it, cantidad: it.cantidad + delta } : it))
+        .filter((it) => it.cantidad > 0)
+    );
+  }
+
+  function quitar(productId: string) {
+    setCarrito((prev) => prev.filter((it) => it.productId !== productId));
+  }
+
+  async function alEscanear(codigo: string) {
+    const encontrado = await buscarPorCodigoBarras(codigo);
+    if (encontrado) {
+      agregar(encontrado);
+      setFiltro('');
+    } else {
+      setAviso(`No hay ningún producto con el código ${codigo}.`);
+    }
+  }
+
+  async function cobrar() {
+    if (carrito.length === 0) return;
+    if (metodoPago === 'credito' && !clienteId) {
+      setAviso('El crédito (fiado) necesita un cliente. Elige uno o cambia el método de pago.');
+      return;
+    }
+    setCobrando(true);
+    try {
+      const venta = await registrarVenta({
+        vendedorId: vendedor?.id ?? null,
+        clienteId: clienteId || null,
+        metodoPago,
+        esCredito: metodoPago === 'credito',
+        items: carrito,
+      });
+      // Guardamos el nombre antes de limpiar el formulario para que salga en el recibo.
+      setReciboCliente(clientes.find((c) => c.id === clienteId)?.nombre ?? null);
+      setRecibo(venta);
+      setCarrito([]);
+      setClienteId('');
+      setMetodoPago('efectivo');
+      await recargarProductos();
+    } catch (e) {
+      setAviso(String(e));
+    } finally {
+      setCobrando(false);
+    }
+  }
+
+  return (
+    <div className="flex h-full">
+      {/* Columna izquierda: buscador + catálogo */}
+      <div className="flex flex-1 flex-col overflow-hidden p-6">
+        <BarcodeInput value={filtro} onChange={setFiltro} onScan={alEscanear} />
+
+        {aviso && (
+          <div className="mt-3 rounded-xl border border-amber-700/50 bg-amber-900/20 px-4 py-2.5 text-sm text-amber-300">
+            {aviso}
+          </div>
+        )}
+
+        <div className="mt-4 grid flex-1 grid-cols-2 content-start gap-3 overflow-auto pr-1 lg:grid-cols-3 xl:grid-cols-4">
+          {visibles.length === 0 ? (
+            <p className="col-span-full rounded-xl bg-gray-900 px-5 py-8 text-center text-sm text-gray-500">
+              {productos.length === 0
+                ? 'Aún no hay productos. Créalos en Inventario.'
+                : 'Ningún producto coincide con la búsqueda.'}
+            </p>
+          ) : (
+            visibles.map((p) => (
+              <ProductoCard key={p.id} producto={p} disponible={disponible(p)} onClick={() => agregar(p)} />
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Columna derecha: carrito */}
+      <aside className="flex w-96 flex-col border-l border-gray-800 bg-gray-900">
+        <div className="flex items-center justify-between border-b border-gray-800 px-5 py-4">
+          <h2 className="text-base font-semibold text-white">Venta actual</h2>
+          {carrito.length > 0 && (
+            <button onClick={() => setCarrito([])} className="text-xs text-gray-400 hover:text-red-400">
+              Vaciar
+            </button>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-auto px-5 py-3">
+          {carrito.length === 0 ? (
+            <p className="py-10 text-center text-sm text-gray-600">
+              Escanea o toca un producto para agregarlo.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {carrito.map((it) => (
+                <CartRow
+                  key={it.productId}
+                  item={it}
+                  onMas={() => cambiarCantidad(it.productId, 1)}
+                  onMenos={() => cambiarCantidad(it.productId, -1)}
+                  onQuitar={() => quitar(it.productId)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-gray-800 px-5 py-4">
+          <div className="mb-3">
+            <label className="mb-1 block text-xs text-gray-400">Cliente (opcional)</label>
+            <div className="flex gap-2">
+              <select
+                value={clienteId}
+                onChange={(e) => setClienteId(e.target.value)}
+                className="flex-1 rounded-lg bg-gray-800 px-3 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-green-500"
+              >
+                <option value="">Sin cliente</option>
+                {clientes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => setGestionarClientes(true)}
+                className="rounded-lg bg-gray-800 px-3 text-sm text-gray-300 hover:bg-gray-700"
+                title="Gestionar clientes"
+              >
+                ⚙
+              </button>
+            </div>
+          </div>
+
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            {METODOS.map((m) => (
+              <button
+                key={m.valor}
+                onClick={() => setMetodoPago(m.valor)}
+                className={`rounded-lg px-2 py-2 text-xs font-medium transition-colors ${
+                  metodoPago === m.valor
+                    ? 'bg-green-600 text-white'
+                    : 'bg-gray-800 text-gray-400 hover:text-white'
+                }`}
+              >
+                {m.etiqueta}
+              </button>
+            ))}
+          </div>
+
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-sm text-gray-400">Total</span>
+            <span className="text-2xl font-bold text-white">{formatoCOP(total)}</span>
+          </div>
+
+          <button
+            onClick={cobrar}
+            disabled={carrito.length === 0 || cobrando}
+            className="w-full rounded-xl bg-green-600 py-3.5 text-base font-semibold text-white hover:bg-green-500 disabled:opacity-40"
+          >
+            {cobrando ? 'Cobrando…' : 'Cobrar'}
+          </button>
+        </div>
+      </aside>
+
+      {recibo && (
+        <ReceiptModal
+          venta={recibo}
+          vendedorNombre={vendedor?.nombre ?? 'NegocIA'}
+          clienteNombre={reciboCliente}
+          onClose={() => setRecibo(null)}
+        />
+      )}
+
+      {gestionarClientes && (
+        <CustomersManager
+          onClose={() => {
+            setGestionarClientes(false);
+            recargarClientes();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ProductoCard({
+  producto,
+  disponible,
+  onClick,
+}: {
+  producto: Producto;
+  disponible: number;
+  onClick: () => void;
+}) {
+  const agotado = disponible <= 0;
+  return (
+    <button
+      onClick={onClick}
+      disabled={agotado}
+      className={`flex flex-col rounded-xl border border-gray-800 p-3 text-left transition-colors ${
+        agotado ? 'cursor-not-allowed opacity-40' : 'bg-gray-950 hover:border-green-600 hover:bg-gray-900'
+      }`}
+    >
+      <p className="line-clamp-2 text-sm font-medium text-white">{producto.nombre}</p>
+      <p className="mt-1 text-base font-semibold text-green-400">{formatoCOP(producto.precio)}</p>
+      <p className={`mt-0.5 text-xs ${producto.bajoStock ? 'text-amber-400' : 'text-gray-500'}`}>
+        {agotado ? 'Sin stock' : `Stock: ${disponible}`}
+      </p>
+    </button>
+  );
+}
+
+function CartRow({
+  item,
+  onMas,
+  onMenos,
+  onQuitar,
+}: {
+  item: ItemCarrito;
+  onMas: () => void;
+  onMenos: () => void;
+  onQuitar: () => void;
+}) {
+  return (
+    <div className="rounded-xl bg-gray-800/60 px-3 py-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-medium text-white">{item.nombre}</p>
+        <button onClick={onQuitar} className="text-xs text-gray-500 hover:text-red-400">
+          ✕
+        </button>
+      </div>
+      <div className="mt-2 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onMenos}
+            className="h-7 w-7 rounded-lg bg-gray-700 text-white hover:bg-gray-600"
+          >
+            −
+          </button>
+          <span className="w-6 text-center text-sm text-white">{item.cantidad}</span>
+          <button
+            onClick={onMas}
+            className="h-7 w-7 rounded-lg bg-gray-700 text-white hover:bg-gray-600"
+          >
+            +
+          </button>
+        </div>
+        <span className="text-sm font-semibold text-white">
+          {formatoCOP(item.cantidad * item.precioUnit)}
+        </span>
+      </div>
+    </div>
+  );
+}
