@@ -2,6 +2,7 @@ import { eq, asc } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { categories, products } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { registrarLapida } from '@/features/sync/services/sync-tombstones';
 
 export interface Categoria {
   id: string;
@@ -22,12 +23,15 @@ export async function crearCategoria(nombre: string): Promise<Categoria> {
 
 export async function editarCategoria(id: string, nombre: string): Promise<void> {
   const db = getDb();
-  await db.update(categories).set({ nombre: nombre.trim() }).where(eq(categories.id, id));
+  // synced=false: el nombre cambió → re-subir a la nube.
+  await db.update(categories).set({ nombre: nombre.trim(), synced: false }).where(eq(categories.id, id));
 }
 
 /** Borra la categoría. Los productos que la usaban quedan sin categoría (categoria_id = null). */
 export async function borrarCategoria(id: string): Promise<void> {
   const db = getDb();
-  await db.update(products).set({ categoriaId: null }).where(eq(products.categoriaId, id));
+  // Los productos desenganchados deben re-subirse (su categoría cambió a null).
+  await db.update(products).set({ categoriaId: null, synced: false }).where(eq(products.categoriaId, id));
   await db.delete(categories).where(eq(categories.id, id));
+  await registrarLapida('categories', id);
 }

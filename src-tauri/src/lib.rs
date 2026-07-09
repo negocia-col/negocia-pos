@@ -167,6 +167,12 @@ pub fn run() {
             sql: include_str!("../migrations/0005_sync.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 6,
+            description: "sync_facetas",
+            sql: include_str!("../migrations/0006_sync_facetas.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

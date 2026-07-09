@@ -3,6 +3,7 @@ import { getDb } from '@/db';
 import { wastage, products, users } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { ajustarStock } from '@/features/inventario/services/products-repo';
+import { registrarLapida } from '@/features/sync/services/sync-tombstones';
 
 /** Motivos de merma sugeridos para un negocio de barrio. */
 export const MOTIVOS_MERMA = [
@@ -80,4 +81,5 @@ export async function borrarMerma(id: string): Promise<void> {
   if (!merma) return;
   await db.delete(wastage).where(eq(wastage.id, id));
   await ajustarStock(merma.productId, merma.cantidad);
+  await registrarLapida('wastage', id);
 }

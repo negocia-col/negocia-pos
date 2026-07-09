@@ -1,4 +1,4 @@
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { fetch } from '@tauri-apps/plugin-http';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import {
@@ -10,6 +10,11 @@ import {
   customers,
   products,
   suppliers,
+  categories,
+  returns,
+  wastage,
+  quotes,
+  syncOutbox,
 } from '@/db/schema';
 import { WEB_BASE_URL, obtenerCredencial, marcarUltimaSync } from './link-repo';
 import { recolectarPendientes } from './sync-collector';
@@ -69,6 +74,17 @@ export async function sincronizar(): Promise<ResultadoSync> {
   marcar(ok.credits, (ids) => db.update(credits).set({ synced: true }).where(inArray(credits.id, ids)));
   marcar(ok.credit_payments, (ids) =>
     db.update(creditPayments).set({ synced: true }).where(inArray(creditPayments.id, ids))
+  );
+  marcar(ok.categories, (ids) => db.update(categories).set({ synced: true }).where(inArray(categories.id, ids)));
+  marcar(ok.returns, (ids) => db.update(returns).set({ synced: true }).where(inArray(returns.id, ids)));
+  marcar(ok.wastage, (ids) => db.update(wastage).set({ synced: true }).where(inArray(wastage.id, ids)));
+  marcar(ok.quotes, (ids) => db.update(quotes).set({ synced: true }).where(inArray(quotes.id, ids)));
+  // Lápidas confirmadas: el payload del outbox es el id de la fila borrada.
+  marcar(ok.deletions, (ids) =>
+    db
+      .update(syncOutbox)
+      .set({ sincronizado: true })
+      .where(and(eq(syncOutbox.operacion, 'delete'), inArray(syncOutbox.payload, ids)))
   );
 
   if (queries.length) await ejecutarTransaccion(queries);

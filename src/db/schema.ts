@@ -27,6 +27,7 @@ export const users = sqliteTable('users', {
 export const categories = sqliteTable('categories', {
   id: text('id').primaryKey(),
   nombre: text('nombre').notNull(),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const suppliers = sqliteTable('suppliers', {
@@ -124,6 +125,7 @@ export const returns = sqliteTable('returns', {
   fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
   motivo: text('motivo'),
   vendedorId: text('vendedor_id').references(() => users.id),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const wastage = sqliteTable('wastage', {
@@ -133,6 +135,7 @@ export const wastage = sqliteTable('wastage', {
   motivo: text('motivo'),
   fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
   vendedorId: text('vendedor_id').references(() => users.id),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const quotes = sqliteTable('quotes', {
@@ -143,6 +146,7 @@ export const quotes = sqliteTable('quotes', {
   fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
   vigencia: integer('vigencia', { mode: 'timestamp' }),
   convertidaASale: integer('convertida_a_sale', { mode: 'boolean' }).default(false),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const cashBase = sqliteTable('cash_base', {

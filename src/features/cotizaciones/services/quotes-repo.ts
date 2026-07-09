@@ -3,6 +3,7 @@ import { getDb } from '@/db';
 import { quotes } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { registrarVenta } from '@/features/ventas/services/sales-repo';
+import { registrarLapida } from '@/features/sync/services/sync-tombstones';
 
 /** Una línea de la cotización: el precio se "congela" al momento de cotizar. */
 export interface ItemCotizacion {
@@ -111,11 +112,13 @@ export async function convertirEnVenta(cotizacionId: string, vendedorId: string 
     })),
   });
 
-  await db.update(quotes).set({ convertidaASale: true }).where(eq(quotes.id, cotizacionId));
+  // synced=false: el estado cambió → re-subir para que la web la marque aceptada.
+  await db.update(quotes).set({ convertidaASale: true, synced: false }).where(eq(quotes.id, cotizacionId));
 }
 
 /** Borra una cotización. No afecta el stock (nunca lo tocó). */
 export async function borrarCotizacion(id: string): Promise<void> {
   const db = getDb();
   await db.delete(quotes).where(eq(quotes.id, id));
+  await registrarLapida('quotations', id);
 }

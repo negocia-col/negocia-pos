@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
   sales,
@@ -10,6 +10,11 @@ import {
   products,
   suppliers,
   users,
+  categories,
+  returns,
+  wastage,
+  quotes,
+  syncOutbox,
 } from '@/db/schema';
 
 /**
@@ -25,6 +30,13 @@ type CreditRow = typeof credits.$inferSelect & {
   clienteNombre: string;
   clienteTelefono: string | null;
 };
+type ReturnRow = typeof returns.$inferSelect & { productoNombre: string; precioUnit: number };
+type WastageRow = typeof wastage.$inferSelect & { productoNombre: string };
+type QuoteRow = Omit<typeof quotes.$inferSelect, 'items'> & {
+  items: { productId: string; nombre: string; cantidad: number; precioUnit: number }[];
+};
+/** Lápida: fila borrada en el POS que la web también debe borrar. */
+export interface Deletion { tabla: string; id: string }
 
 export interface LotePendiente {
   suppliers: (typeof suppliers.$inferSelect)[];
@@ -35,6 +47,11 @@ export interface LotePendiente {
   expenses: (typeof expenses.$inferSelect)[];
   credits: CreditRow[];
   creditPayments: (typeof creditPayments.$inferSelect)[];
+  categories: (typeof categories.$inferSelect)[];
+  returns: ReturnRow[];
+  wastage: WastageRow[];
+  quotes: QuoteRow[];
+  deletions: Deletion[];
 }
 
 export interface Recoleccion {
@@ -61,6 +78,18 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
       db.select().from(customers),
     ]);
 
+  const [cat, retRaw, wasRaw, quoRaw, outboxRaw, todasLineas] = await Promise.all([
+    db.select().from(categories).where(eq(categories.synced, false)),
+    db.select().from(returns).where(eq(returns.synced, false)),
+    db.select().from(wastage).where(eq(wastage.synced, false)),
+    db.select().from(quotes).where(eq(quotes.synced, false)),
+    db
+      .select()
+      .from(syncOutbox)
+      .where(and(eq(syncOutbox.operacion, 'delete'), eq(syncOutbox.sincronizado, false))),
+    db.select().from(saleItems),
+  ]);
+
   const nombreUser = new Map(todosUsers.map((u) => [u.id, u.nombre]));
   const nombreProd = new Map(todosProductos.map((pr) => [pr.id, pr.nombre]));
   const clientePorId = new Map(todosClientes.map((c) => [c.id, c]));
@@ -78,6 +107,33 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
     return { ...cr, clienteNombre: cl?.nombre ?? 'Cliente', clienteTelefono: cl?.telefono ?? null };
   });
 
+  // Devoluciones: el precio se congela al de la línea vendida (venta+producto).
+  const precioLinea = new Map(todasLineas.map((l) => [`${l.saleId}|${l.productId}`, l.precioUnit]));
+  const devoluciones: ReturnRow[] = retRaw.map((r) => ({
+    ...r,
+    productoNombre: nombreProd.get(r.productId) ?? 'Producto',
+    precioUnit: precioLinea.get(`${r.saleId}|${r.productId}`) ?? 0,
+  }));
+
+  const mermas: WastageRow[] = wasRaw.map((w) => ({
+    ...w,
+    productoNombre: nombreProd.get(w.productId) ?? 'Producto',
+  }));
+
+  // Cotizaciones: los ítems viven como JSON en la fila → parsearlos aquí.
+  const cotizaciones: QuoteRow[] = quoRaw.map((q) => {
+    let items: QuoteRow['items'] = [];
+    try {
+      const arr = JSON.parse(q.items) as unknown;
+      if (Array.isArray(arr)) items = arr as QuoteRow['items'];
+    } catch {
+      /* JSON corrupto → cotización sube sin ítems */
+    }
+    return { ...q, items };
+  });
+
+  const deletions: Deletion[] = outboxRaw.map((o) => ({ tabla: o.tabla, id: o.payload }));
+
   const lote: LotePendiente = {
     suppliers: su,
     customers: cu,
@@ -87,6 +143,11 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
     expenses: e,
     credits: creditos,
     creditPayments: cp,
+    categories: cat,
+    returns: devoluciones,
+    wastage: mermas,
+    quotes: cotizaciones,
+    deletions,
   };
   const total =
     su.length +
@@ -96,6 +157,11 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
     lineas.length +
     e.length +
     creditos.length +
-    cp.length;
+    cp.length +
+    cat.length +
+    devoluciones.length +
+    mermas.length +
+    cotizaciones.length +
+    deletions.length;
   return { lote, total };
 }
