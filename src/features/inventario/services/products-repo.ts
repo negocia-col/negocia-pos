@@ -143,7 +143,8 @@ export async function crearProducto(data: DatosProducto): Promise<void> {
 
 export async function editarProducto(id: string, data: DatosProducto): Promise<void> {
   const db = getDb();
-  await db.update(products).set(normalizar(data)).where(eq(products.id, id));
+  // synced=false: cualquier edición debe re-subirse a la nube.
+  await db.update(products).set({ ...normalizar(data), synced: false }).where(eq(products.id, id));
 }
 
 /**
@@ -162,7 +163,8 @@ export async function ajustarStock(id: string, delta: number): Promise<void> {
   // El stock nunca queda negativo: si una venta intenta descontar más de lo que hay,
   // se ajusta a 0 (evita inventario fantasma y reportes con números imposibles).
   const nuevo = actual + delta;
-  await db.update(products).set({ stock: nuevo < 0 ? 0 : nuevo }).where(eq(products.id, id));
+  // synced=false: el stock cambió → re-subir el producto a la nube.
+  await db.update(products).set({ stock: nuevo < 0 ? 0 : nuevo, synced: false }).where(eq(products.id, id));
 }
 
 /** Baja lógica: no se borra para no romper referencias de ventas. */

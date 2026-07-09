@@ -96,10 +96,11 @@ export async function registrarVenta(data: NuevaVenta): Promise<VentaRegistrada>
       })
     );
     // Descuento relativo en SQL (no leer-luego-escribir): el stock nunca baja de 0.
+    // synced=false: el stock cambió → el producto debe re-subirse a la nube.
     queries.push(
       db
         .update(products)
-        .set({ stock: sql`MAX(0, ${products.stock} - ${it.cantidad})` })
+        .set({ stock: sql`MAX(0, ${products.stock} - ${it.cantidad})`, synced: false })
         .where(eq(products.id, it.productId))
     );
   }

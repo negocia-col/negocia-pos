@@ -105,7 +105,8 @@ export async function registrarDevolucion(
     queries.push(
       db
         .update(products)
-        .set({ stock: sql`${products.stock} + ${it.cantidad}` })
+        // synced=false: el stock cambió → re-subir el producto a la nube.
+        .set({ stock: sql`${products.stock} + ${it.cantidad}`, synced: false })
         .where(eq(products.id, it.productId))
     );
   }

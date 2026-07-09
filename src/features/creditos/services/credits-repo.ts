@@ -164,12 +164,14 @@ export async function registrarAbono(
       })
     );
     // Saldo y estado relativos en SQL: nunca queda negativo y se marca pagado al saldar.
+    // synced=false: el saldo cambió → re-subir el crédito para que la web actualice paid_amount.
     queries.push(
       db
         .update(credits)
         .set({
           saldo: sql`MAX(0, ${credits.saldo} - ${aplicar})`,
           estado: sql`CASE WHEN ${credits.saldo} - ${aplicar} <= 0.001 THEN 'pagado' ELSE 'activo' END`,
+          synced: false,
         })
         .where(eq(credits.id, c.id))
     );
