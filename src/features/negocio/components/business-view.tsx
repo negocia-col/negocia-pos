@@ -68,6 +68,8 @@ export function BusinessView() {
       setCodigo('');
       setLicencia(await obtenerEstadoLicencia());
       setMsgLic({ texto: '✓ Programa activado. ¡Gracias!', error: false });
+      // Avisar a la App para que el chip "Prueba: N días" del header desaparezca ya.
+      window.dispatchEvent(new Event('licencia-activada'));
     }
   };
 

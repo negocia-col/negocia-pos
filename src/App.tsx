@@ -36,6 +36,12 @@ export default function App() {
     obtenerEstadoLicencia().then(setLicencia);
   }, []);
 
+  // La pestaña Negocio dispara este evento al activar, para refrescar el chip del header.
+  useEffect(() => {
+    window.addEventListener('licencia-activada', refrescarLicencia);
+    return () => window.removeEventListener('licencia-activada', refrescarLicencia);
+  }, [refrescarLicencia]);
+
   if (error) {
     return (
       <Centro>
