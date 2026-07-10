@@ -53,16 +53,18 @@ export function MainShell() {
 
   return (
     <div className="flex h-screen flex-col bg-gray-950 text-white">
-      <header className="flex items-center justify-between border-b border-gray-800 px-6 py-3">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
+      {/* El nav hace scroll horizontal si no cabe (13 tabs de admin): las acciones
+          de la derecha (tema/bloquear/salir) nunca quedan fuera de la ventana. */}
+      <header className="flex items-center justify-between gap-3 border-b border-gray-800 px-6 py-3">
+        <div className="flex min-w-0 flex-1 items-center gap-6">
+          <div className="flex shrink-0 items-center gap-2">
             <Logo size={22} />
             <h1 className="text-lg font-extrabold tracking-tight text-white">
               Negoc<span className="text-green-400">IA</span>{' '}
               <span className="font-semibold text-gray-400">POS</span>
             </h1>
           </div>
-          <nav className="flex gap-1">
+          <nav className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <TabBtn activa={vista === 'ventas'} onClick={() => setVista('ventas')}>
               Ventas
             </TabBtn>
@@ -112,7 +114,7 @@ export function MainShell() {
             )}
           </nav>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           <span className="text-sm text-gray-400">
             {vendedor?.nombre}
             <span className="ml-2 rounded-full bg-gray-800 px-2 py-0.5 text-xs">
@@ -173,7 +175,7 @@ function TabBtn({
   return (
     <button
       onClick={onClick}
-      className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
+      className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors ${
         activa ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'
       }`}
     >
