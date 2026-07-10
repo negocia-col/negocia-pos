@@ -75,7 +75,7 @@ export function WastageView() {
               onClick={() => setMotivo(m)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                 motivo === m
-                  ? 'bg-amber-600 text-white'
+                  ? 'bg-amber-600 text-ink'
                   : 'bg-gray-800 text-gray-400 hover:text-white'
               }`}
             >
@@ -114,7 +114,7 @@ export function WastageView() {
           <button
             onClick={guardar}
             disabled={guardando}
-            className="rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-40"
+            className="rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-amber-500 disabled:opacity-40"
           >
             {guardando ? 'Guardando…' : 'Registrar merma'}
           </button>

@@ -228,7 +228,7 @@ export function SalesView() {
                 onClick={() => setMetodoPago(m.valor)}
                 className={`rounded-lg px-2 py-2 text-xs font-medium transition-colors ${
                   metodoPago === m.valor
-                    ? 'bg-green-600 text-white'
+                    ? 'bg-green-600 text-ink'
                     : 'bg-gray-800 text-gray-400 hover:text-white'
                 }`}
               >
@@ -245,7 +245,7 @@ export function SalesView() {
           <button
             onClick={cobrar}
             disabled={carrito.length === 0 || cobrando}
-            className="w-full rounded-xl bg-green-600 py-3.5 text-base font-semibold text-white hover:bg-green-500 disabled:opacity-40"
+            className="w-full rounded-xl bg-green-600 py-3.5 text-base font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
           >
             {cobrando ? 'Cobrando…' : 'Cobrar'}
           </button>

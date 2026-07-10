@@ -150,7 +150,7 @@ export function CashView() {
           <button
             onClick={onRegistrarArqueo}
             disabled={guardandoArqueo}
-            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-500 disabled:opacity-50"
+            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
           >
             Registrar cierre
           </button>
@@ -212,7 +212,7 @@ export function CashView() {
           />
           <button
             onClick={onGuardarHoy}
-            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-500"
+            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500"
           >
             Guardar base de hoy
           </button>

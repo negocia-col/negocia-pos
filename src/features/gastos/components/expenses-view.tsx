@@ -101,7 +101,7 @@ export function ExpensesView() {
               onClick={() => setCategoria(c)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                 categoria === c
-                  ? 'bg-green-600 text-white'
+                  ? 'bg-green-600 text-ink'
                   : 'bg-gray-800 text-gray-400 hover:text-white'
               }`}
             >
@@ -134,7 +134,7 @@ export function ExpensesView() {
           <button
             onClick={guardar}
             disabled={guardando}
-            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-500 disabled:opacity-40"
+            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
           >
             {guardando ? 'Guardando…' : 'Registrar gasto'}
           </button>

@@ -71,7 +71,7 @@ export function CategoriesManager({ onClose }: { onClose: () => void }) {
           <button
             onClick={agregar}
             disabled={ocupado}
-            className="rounded-lg bg-green-600 px-4 text-sm font-medium text-white hover:bg-green-500 disabled:opacity-40"
+            className="rounded-lg bg-green-600 px-4 text-sm font-medium text-ink hover:bg-green-500 disabled:opacity-40"
           >
             Añadir
           </button>
@@ -97,7 +97,7 @@ export function CategoriesManager({ onClose }: { onClose: () => void }) {
                   />
                   <button
                     onClick={guardarEdicion}
-                    className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-500"
+                    className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-ink hover:bg-green-500"
                   >
                     Guardar
                   </button>

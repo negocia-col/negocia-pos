@@ -58,7 +58,7 @@ export function ReportsView() {
             key={p.id}
             onClick={() => setPeriodo(p.id)}
             className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
-              periodo === p.id ? 'bg-green-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-white'
+              periodo === p.id ? 'bg-green-600 text-ink' : 'bg-gray-800 text-gray-400 hover:text-white'
             }`}
           >
             {p.label}
@@ -69,11 +69,12 @@ export function ReportsView() {
       {cargando || !reporte ? (
         <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>
       ) : (
-        <div id="reporte" className="mx-auto rounded-xl bg-white px-8 py-7 text-black">
+        /* Documento imprimible: colores fijos (neutral), no cambian con el tema claro/oscuro. */
+        <div id="reporte" className="mx-auto rounded-xl bg-[#fff] px-8 py-7 text-black">
           <div className="text-center">
             <p className="text-lg font-bold uppercase">NegocIA POS</p>
-            <p className="text-sm text-gray-600">Reporte · {PERIODO_TITULO[periodo]}</p>
-            <p className="mt-0.5 text-xs text-gray-500">Generado: {fechaHora(reporte.hasta)}</p>
+            <p className="text-sm text-neutral-600">Reporte · {PERIODO_TITULO[periodo]}</p>
+            <p className="mt-0.5 text-xs text-neutral-500">Generado: {fechaHora(reporte.hasta)}</p>
           </div>
 
           <Seccion titulo="Mercancía despachada" />
@@ -141,8 +142,8 @@ export function ReportsView() {
 
 function Seccion({ titulo }: { titulo: string }) {
   return (
-    <div className="mb-1 mt-5 border-b border-gray-300 pb-1">
-      <h3 className="text-xs font-bold uppercase tracking-wide text-gray-500">{titulo}</h3>
+    <div className="mb-1 mt-5 border-b border-neutral-300 pb-1">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-neutral-500">{titulo}</h3>
     </div>
   );
 }
@@ -160,10 +161,10 @@ function Fila({
 }) {
   return (
     <div className="flex items-baseline justify-between py-1 text-sm">
-      <span className={fuerte ? 'font-semibold text-black' : 'text-gray-700'}>{label}</span>
+      <span className={fuerte ? 'font-semibold text-black' : 'text-neutral-700'}>{label}</span>
       <span className="text-right">
         <span className={fuerte ? 'text-base font-bold text-black' : 'text-black'}>{valor}</span>
-        {sufijo && <span className="ml-2 text-xs text-gray-500">{sufijo}</span>}
+        {sufijo && <span className="ml-2 text-xs text-neutral-500">{sufijo}</span>}
       </span>
     </div>
   );

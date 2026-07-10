@@ -103,7 +103,7 @@ export function SyncView() {
             <button
               onClick={onSincronizar}
               disabled={sincronizando}
-              className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-500 disabled:opacity-50"
+              className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
             >
               {sincronizando ? 'Subiendo…' : 'Sincronizar ahora'}
             </button>
@@ -134,7 +134,7 @@ export function SyncView() {
             <button
               onClick={onConectar}
               disabled={conectando}
-              className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-500 disabled:opacity-50"
+              className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
             >
               {conectando ? 'Conectando…' : 'Conectar'}
             </button>

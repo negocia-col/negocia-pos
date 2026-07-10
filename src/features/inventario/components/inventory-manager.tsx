@@ -102,7 +102,7 @@ export function InventoryManager() {
               setCodigoInicial('');
               setEditando('nuevo');
             }}
-            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-500"
+            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-ink hover:bg-green-500"
           >
             + Nuevo producto
           </button>
@@ -121,7 +121,7 @@ export function InventoryManager() {
           </span>
           <button
             onClick={() => nuevoConCodigo(sinCoincidencia)}
-            className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-500"
+            className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-ink hover:bg-amber-500"
           >
             Crear con este código
           </button>
@@ -277,8 +277,8 @@ function FiltroChip({
       className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
         activo
           ? alerta
-            ? 'bg-amber-600 text-white'
-            : 'bg-green-600 text-white'
+            ? 'bg-amber-600 text-ink'
+            : 'bg-green-600 text-ink'
           : 'bg-gray-800 text-gray-400 hover:text-white'
       }`}
     >

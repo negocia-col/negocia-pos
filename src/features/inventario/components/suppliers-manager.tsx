@@ -51,7 +51,7 @@ export function SuppliersManager({ onClose }: { onClose: () => void }) {
           <>
             <button
               onClick={() => setEditando('nuevo')}
-              className="mb-4 w-full rounded-lg bg-green-600 py-2.5 text-sm font-medium text-white hover:bg-green-500"
+              className="mb-4 w-full rounded-lg bg-green-600 py-2.5 text-sm font-medium text-ink hover:bg-green-500"
             >
               + Nuevo proveedor
             </button>
@@ -151,7 +151,7 @@ function ProveedorForm({
         <button
           onClick={guardar}
           disabled={guardando}
-          className="flex-1 rounded-lg bg-green-600 py-2.5 font-semibold text-white hover:bg-green-500 disabled:opacity-40"
+          className="flex-1 rounded-lg bg-green-600 py-2.5 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
         >
           {guardando ? 'Guardando…' : 'Guardar'}
         </button>

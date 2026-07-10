@@ -67,7 +67,7 @@ export function CreditsView() {
                   <td className="px-4 py-3 text-right">
                     <button
                       onClick={() => setActivo(d)}
-                      className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-500"
+                      className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-ink hover:bg-green-500"
                     >
                       Abonar
                     </button>

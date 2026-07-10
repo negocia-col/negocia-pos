@@ -40,7 +40,7 @@ export function FirstAdminSetup() {
       <div className="w-full max-w-md rounded-2xl bg-gray-900 p-8 shadow-xl">
         <div className="mb-6 text-center">
           <div className="mb-4 flex justify-center">
-            <Logo size={52} color="#EDE5D4" dotColor="#84A66B" />
+            <Logo size={52} color="currentColor" dotColor="#84A66B" className="text-gray-200" />
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-white">
             Bienvenido a Negoc<span className="text-green-400">IA</span> POS
@@ -64,7 +64,7 @@ export function FirstAdminSetup() {
             <button
               disabled={!nombre.trim()}
               onClick={() => setPaso('pin')}
-              className="rounded-lg bg-green-600 py-3 font-semibold text-white transition-colors hover:bg-green-500 disabled:opacity-40"
+              className="rounded-lg bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
             >
               Continuar
             </button>
@@ -81,7 +81,7 @@ export function FirstAdminSetup() {
                 setError(null);
                 setPaso('confirmar');
               }}
-              className="w-full rounded-lg bg-green-600 py-3 font-semibold text-white transition-colors hover:bg-green-500 disabled:opacity-40"
+              className="w-full rounded-lg bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
             >
               Continuar
             </button>
@@ -95,7 +95,7 @@ export function FirstAdminSetup() {
             <button
               disabled={confirmar.length < 4 || guardando}
               onClick={finalizar}
-              className="w-full rounded-lg bg-green-600 py-3 font-semibold text-white transition-colors hover:bg-green-500 disabled:opacity-40"
+              className="w-full rounded-lg bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
             >
               {guardando ? 'Creando…' : 'Crear administrador'}
             </button>

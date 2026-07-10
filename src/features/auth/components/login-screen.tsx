@@ -45,7 +45,7 @@ export function LoginScreen() {
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mb-4 flex justify-center">
-            <Logo size={60} color="#EDE5D4" dotColor="#84A66B" />
+            <Logo size={60} color="currentColor" dotColor="#84A66B" className="text-gray-200" />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white">
             Negoc<span className="text-green-400">IA</span>{' '}

@@ -158,7 +158,7 @@ export function ReturnModal({
             <button
               onClick={confirmar}
               disabled={guardando || !hayAlgo}
-              className="w-full rounded-xl bg-amber-600 py-3 text-base font-semibold text-white hover:bg-amber-500 disabled:opacity-40"
+              className="w-full rounded-xl bg-amber-600 py-3 text-base font-semibold text-ink hover:bg-amber-500 disabled:opacity-40"
             >
               {guardando ? 'Devolviendo…' : 'Confirmar devolución'}
             </button>

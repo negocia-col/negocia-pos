@@ -15,6 +15,7 @@ import { BackupView } from '@/features/respaldo/components/backup-view';
 import { SyncView } from '@/features/sync/components/sync-view';
 import { sincronizar } from '@/features/sync/services/sync-uploader';
 import { Logo } from '@/shared/components/logo';
+import { alternarTema, temaGuardado, type Tema } from '@/shared/lib/tema';
 
 type Vista =
   | 'ventas'
@@ -36,6 +37,7 @@ export function MainShell() {
   const bloquear = useAuthStore((s) => s.bloquear);
   const cerrarSesion = useAuthStore((s) => s.cerrarSesion);
   const [vista, setVista] = useState<Vista>('ventas');
+  const [tema, setTema] = useState<Tema>(temaGuardado);
   const esAdmin = vendedor?.rol === 'admin';
 
   // Sube lo pendiente a la nube en segundo plano: al abrir y cada 6 horas.
@@ -117,6 +119,13 @@ export function MainShell() {
               {vendedor?.rol}
             </span>
           </span>
+          <button
+            onClick={() => setTema(alternarTema())}
+            className="rounded-lg bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+            title={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+          >
+            {tema === 'claro' ? '🌙' : '☀️'}
+          </button>
           <button
             onClick={bloquear}
             className="rounded-lg bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"

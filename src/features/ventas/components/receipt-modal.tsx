@@ -30,18 +30,19 @@ export function ReceiptModal({
           <span className="text-sm text-gray-400">{formatoCOP(venta.total)}</span>
         </div>
 
-        {/* Recibo: fondo blanco tipo ticket. Es lo único que se imprime (#recibo). */}
+        {/* Recibo: fondo blanco tipo ticket, fijo en ambos temas (escala neutral,
+            no la de marca que cambia con claro/oscuro). Es lo único que se imprime (#recibo). */}
         <div
           id="recibo"
-          className="mx-auto max-w-xs rounded-lg bg-white px-5 py-4 font-mono text-xs text-black"
+          className="mx-auto max-w-xs rounded-lg bg-[#fff] px-5 py-4 font-mono text-xs text-black"
         >
           <p className="text-center text-sm font-bold uppercase">{negocioNombre}</p>
           <p className="mt-1 text-center text-[11px]">Recibo de venta</p>
-          <div className="my-2 border-t border-dashed border-gray-400" />
+          <div className="my-2 border-t border-dashed border-neutral-400" />
           <p>{fechaHora(venta.fecha)}</p>
           <p>Atendió: {vendedorNombre}</p>
           {clienteNombre && <p>Cliente: {clienteNombre}</p>}
-          <div className="my-2 border-t border-dashed border-gray-400" />
+          <div className="my-2 border-t border-dashed border-neutral-400" />
 
           {venta.items.map((it, i) => (
             <div key={i} className="mb-1">
@@ -55,13 +56,13 @@ export function ReceiptModal({
             </div>
           ))}
 
-          <div className="my-2 border-t border-dashed border-gray-400" />
+          <div className="my-2 border-t border-dashed border-neutral-400" />
           <div className="flex justify-between text-sm font-bold">
             <span>TOTAL</span>
             <span>{formatoCOP(venta.total)}</span>
           </div>
           <p className="mt-1">Pago: {METODO_LABEL[venta.metodoPago] ?? venta.metodoPago}</p>
-          <div className="my-2 border-t border-dashed border-gray-400" />
+          <div className="my-2 border-t border-dashed border-neutral-400" />
           <p className="text-center text-[11px]">¡Gracias por su compra!</p>
         </div>
 
@@ -74,7 +75,7 @@ export function ReceiptModal({
           </button>
           <button
             onClick={onClose}
-            className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-500"
+            className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-ink hover:bg-green-500"
           >
             Nueva venta
           </button>

@@ -17,18 +17,18 @@ export function QuotePdfModal({ cotizacion, negocioNombre = 'NegocIA POS', onClo
         </div>
 
         {/* Documento en fondo blanco: es lo único que se imprime / guarda en PDF (#cotizacion). */}
-        <div id="cotizacion" className="mx-auto max-w-sm rounded-lg bg-white px-6 py-5 text-sm text-black">
+        <div id="cotizacion" className="mx-auto max-w-sm rounded-lg bg-[#fff] px-6 py-5 text-sm text-black">
           <p className="text-center text-base font-bold uppercase">{negocioNombre}</p>
-          <p className="mt-0.5 text-center text-xs text-gray-600">COTIZACIÓN</p>
-          <div className="my-3 border-t border-gray-300" />
+          <p className="mt-0.5 text-center text-xs text-neutral-600">COTIZACIÓN</p>
+          <div className="my-3 border-t border-neutral-300" />
           <p className="text-xs">Fecha: {fechaHora(cotizacion.fecha)}</p>
           {cotizacion.clienteNombre && <p className="text-xs">Cliente: {cotizacion.clienteNombre}</p>}
           {cotizacion.vigencia && <p className="text-xs">Válida hasta: {fechaHora(cotizacion.vigencia)}</p>}
-          <div className="my-3 border-t border-gray-300" />
+          <div className="my-3 border-t border-neutral-300" />
 
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-b border-gray-300 text-left">
+              <tr className="border-b border-neutral-300 text-left">
                 <th className="py-1 font-semibold">Producto</th>
                 <th className="py-1 text-center font-semibold">Cant.</th>
                 <th className="py-1 text-right font-semibold">Precio</th>
@@ -37,7 +37,7 @@ export function QuotePdfModal({ cotizacion, negocioNombre = 'NegocIA POS', onClo
             </thead>
             <tbody>
               {cotizacion.items.map((it, i) => (
-                <tr key={i} className="border-b border-gray-100">
+                <tr key={i} className="border-b border-neutral-200">
                   <td className="py-1 pr-2">{it.nombre}</td>
                   <td className="py-1 text-center">{it.cantidad}</td>
                   <td className="py-1 text-right">{formatoCOP(it.precioUnit)}</td>
@@ -47,12 +47,12 @@ export function QuotePdfModal({ cotizacion, negocioNombre = 'NegocIA POS', onClo
             </tbody>
           </table>
 
-          <div className="my-3 border-t border-gray-300" />
+          <div className="my-3 border-t border-neutral-300" />
           <div className="flex justify-between text-base font-bold">
             <span>TOTAL</span>
             <span>{formatoCOP(cotizacion.total)}</span>
           </div>
-          <p className="mt-4 text-center text-[11px] text-gray-500">
+          <p className="mt-4 text-center text-[11px] text-neutral-500">
             Esta cotización no constituye una venta. Precios sujetos a cambios.
           </p>
         </div>
@@ -66,7 +66,7 @@ export function QuotePdfModal({ cotizacion, negocioNombre = 'NegocIA POS', onClo
           </button>
           <button
             onClick={onClose}
-            className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-500"
+            className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-ink hover:bg-green-500"
           >
             Cerrar
           </button>

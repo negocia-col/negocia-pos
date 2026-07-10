@@ -28,7 +28,7 @@ export function UsersManager() {
         <h2 className="text-lg font-semibold text-white">Vendedores</h2>
         <button
           onClick={() => setEditando('nuevo')}
-          className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-500"
+          className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-ink hover:bg-green-500"
         >
           + Nuevo vendedor
         </button>
@@ -164,7 +164,7 @@ function VendedorForm({
             <button
               onClick={guardar}
               disabled={guardando}
-              className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-500 disabled:opacity-40"
+              className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
             >
               {guardando ? 'Guardando…' : 'Guardar'}
             </button>

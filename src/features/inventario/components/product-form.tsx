@@ -175,7 +175,7 @@ export function ProductForm({
             <button
               onClick={guardar}
               disabled={guardando}
-              className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-500 disabled:opacity-40"
+              className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
             >
               {guardando ? 'Guardando…' : 'Guardar'}
             </button>
@@ -242,7 +242,7 @@ function SelectConAgregar({
           <button
             onClick={confirmar}
             disabled={ocupado}
-            className="rounded-lg bg-green-600 px-4 text-sm font-medium text-white hover:bg-green-500 disabled:opacity-40"
+            className="rounded-lg bg-green-600 px-4 text-sm font-medium text-ink hover:bg-green-500 disabled:opacity-40"
           >
             Añadir
           </button>

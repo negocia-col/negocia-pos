@@ -1,8 +1,10 @@
 /** @type {import('tailwindcss').Config} */
 // Paleta y tipografía oficiales de NegocIA (guía de identidad visual v1.0).
-// Se redefine la escala que ya usa la app (gris/verde/rojo/ámbar/azul) para
-// apuntar a los tokens de marca: así toda la app adopta la identidad sin
-// tener que reescribir clase por clase en cada pantalla.
+// La escala que ya usa la app (gris/verde/rojo/ámbar/azul) apunta a variables
+// CSS definidas en index.css: el tema oscuro vive en :root y el claro en
+// html.light, así una sola clase en <html> cambia toda la app sin tocar
+// pantalla por pantalla. El formato rgb(var() / <alpha-value>) conserva las
+// opacidades tipo bg-gray-800/60.
 module.exports = {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
@@ -14,55 +16,66 @@ module.exports = {
         // Tokens semánticos de marca (para logo, login y usos directos).
         brand: { DEFAULT: '#84A66B', dark: '#6B8F4E', soft: '#A8C68B' },
         ivory: '#EDE5D4',
+        // ink NO cambia con el tema: texto sobre botones de color
+        // (verde/rojo/ámbar), que debe seguir claro en ambos modos.
         ink: '#FAFAF8',
+
+        // Blanco semántico: texto fuerte. En claro se vuelve tinta oscura.
+        white: 'rgb(var(--blanco) / <alpha-value>)',
 
         // Escala "gray" remapeada a los grises CÁLIDOS de NegocIA.
         gray: {
-          100: '#F4F1EA',
-          200: '#EDE5D4', // marfil — texto/encabezado claro
-          300: '#C8C8C2', // texto de cuerpo claro
-          400: '#A8A8A2', // texto secundario
-          500: '#6B6B68', // muted (texto tenue)
-          600: '#4A4A47', // gris medio (puntos de PIN, íconos)
-          700: '#2E2E2B', // bordes y divisores / botón secundario
-          800: '#242422', // superficie 2 (inputs, pills, chips)
-          900: '#1A1A18', // superficie 1 (cards, mockup)
-          950: '#0F0F0E', // fondo base
+          100: 'rgb(var(--g100) / <alpha-value>)',
+          200: 'rgb(var(--g200) / <alpha-value>)', // texto/encabezado
+          300: 'rgb(var(--g300) / <alpha-value>)', // texto de cuerpo
+          400: 'rgb(var(--g400) / <alpha-value>)', // texto secundario
+          500: 'rgb(var(--g500) / <alpha-value>)', // muted (texto tenue)
+          600: 'rgb(var(--g600) / <alpha-value>)', // gris medio (puntos de PIN, íconos)
+          700: 'rgb(var(--g700) / <alpha-value>)', // bordes y divisores / botón secundario
+          800: 'rgb(var(--g800) / <alpha-value>)', // superficie 2 (inputs, pills, chips)
+          900: 'rgb(var(--g900) / <alpha-value>)', // superficie 1 (cards)
+          950: 'rgb(var(--g950) / <alpha-value>)', // fondo base
         },
 
         // Verde aguacate de marca (acento + botones).
         green: {
-          300: '#A8C68B', // greenSoft (highlight)
-          400: '#84A66B', // green (acento principal)
-          500: '#7A9D60', // hover/focus
-          600: '#6B8F4E', // greenDark (botón primario)
-          700: '#58783F',
-          900: '#283A1C', // fondo verde oscuro (badges)
+          300: 'rgb(var(--verde300) / <alpha-value>)', // highlight
+          400: 'rgb(var(--verde400) / <alpha-value>)', // acento principal
+          500: 'rgb(var(--verde500) / <alpha-value>)', // hover/focus
+          600: 'rgb(var(--verde600) / <alpha-value>)', // botón primario
+          700: 'rgb(var(--verde700) / <alpha-value>)',
+          900: 'rgb(var(--verde900) / <alpha-value>)', // fondo de badges
         },
 
         // Rojo de gastos/errores.
         red: {
-          400: '#E05C5C',
-          500: '#D94F4F',
-          900: '#3A2020',
+          400: 'rgb(var(--rojo400) / <alpha-value>)',
+          500: 'rgb(var(--rojo500) / <alpha-value>)',
+          900: 'rgb(var(--rojo900) / <alpha-value>)',
         },
 
         // Ámbar de "por cobrar"/advertencias.
         amber: {
-          300: '#E8BC78',
-          400: '#E0A857',
-          500: '#D89F4C',
-          600: '#C98A3D',
-          700: '#A8722F',
-          900: '#3A2D18',
+          300: 'rgb(var(--ambar300) / <alpha-value>)',
+          400: 'rgb(var(--ambar400) / <alpha-value>)',
+          500: 'rgb(var(--ambar500) / <alpha-value>)',
+          600: 'rgb(var(--ambar600) / <alpha-value>)',
+          700: 'rgb(var(--ambar700) / <alpha-value>)',
+          900: 'rgb(var(--ambar900) / <alpha-value>)',
         },
         yellow: {
-          400: '#E0A857',
+          400: 'rgb(var(--ambar400) / <alpha-value>)',
         },
 
         // Azul de transferencias/info.
-        blue: { 400: '#5B8DEF', 500: '#5B8DEF' },
-        sky: { 400: '#5B8DEF', 900: '#1E2A40' },
+        blue: {
+          400: 'rgb(var(--azul400) / <alpha-value>)',
+          500: 'rgb(var(--azul500) / <alpha-value>)',
+        },
+        sky: {
+          400: 'rgb(var(--azul400) / <alpha-value>)',
+          900: 'rgb(var(--azul900) / <alpha-value>)',
+        },
       },
     },
   },
