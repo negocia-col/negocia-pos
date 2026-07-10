@@ -1,6 +1,6 @@
 import { desc, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { cashBase, cashCounts, sales, expenses, creditPayments, users } from '@/db/schema';
+import { cashBase, cashCounts, sales, saleItems, expenses, creditPayments, returns, users } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 
 /** ¿La fecha cae en el día de hoy (mismo día calendario local)? */
@@ -24,7 +24,9 @@ export interface ResumenCaja extends EstadoCaja {
   /** Abonos a fiados recibidos hoy (entran al cajón como efectivo). */
   abonosEfectivoHoy: number;
   gastosHoy: number;
-  /** baseHoy + ventas en efectivo + abonos del día − gastos del día. */
+  /** Plata devuelta hoy a clientes por devoluciones de ventas en efectivo (sale del cajón). */
+  devolucionesHoy: number;
+  /** baseHoy + ventas en efectivo + abonos del día − gastos del día − devoluciones del día. */
   efectivoEsperado: number;
 }
 
@@ -46,10 +48,12 @@ export async function obtenerEstadoCaja(): Promise<EstadoCaja> {
 export async function resumenCajaHoy(): Promise<ResumenCaja> {
   const db = getDb();
   const estado = await obtenerEstadoCaja();
-  const [ventasTodas, gastosTodos, abonosTodos] = await Promise.all([
+  const [ventasTodas, gastosTodos, abonosTodos, devolucionesTodas, itemsTodos] = await Promise.all([
     db.select().from(sales),
     db.select().from(expenses),
     db.select().from(creditPayments),
+    db.select().from(returns),
+    db.select().from(saleItems),
   ]);
   const ventasEfectivoHoy = ventasTodas
     .filter((v) => v.metodoPago === 'efectivo' && esHoy(v.fecha))
@@ -59,12 +63,22 @@ export async function resumenCajaHoy(): Promise<ResumenCaja> {
     .filter((p) => esHoy(p.fecha))
     .reduce((a, p) => a + p.monto, 0);
   const gastosHoy = gastosTodos.filter((g) => esHoy(g.fecha)).reduce((a, g) => a + g.monto, 0);
+  // Devoluciones de ventas en EFECTIVO: esa plata se le devuelve al cliente desde
+  // el cajón. Las de fiado bajan el saldo del crédito y las de transferencia no
+  // tocan el efectivo. El monto es el precio de la línea original × cantidad.
+  const metodoPorVenta = new Map(ventasTodas.map((v) => [v.id, v.metodoPago]));
+  const precioVenta = new Map(itemsTodos.map((it) => [`${it.saleId}|${it.productId}`, it.precioUnit]));
+  const devolucionesHoy = devolucionesTodas
+    .filter((d) => esHoy(d.fecha) && metodoPorVenta.get(d.saleId) === 'efectivo')
+    .reduce((a, d) => a + (precioVenta.get(`${d.saleId}|${d.productId}`) ?? 0) * d.cantidad, 0);
   return {
     ...estado,
     ventasEfectivoHoy,
     abonosEfectivoHoy,
     gastosHoy,
-    efectivoEsperado: estado.baseHoy + ventasEfectivoHoy + abonosEfectivoHoy - gastosHoy,
+    devolucionesHoy,
+    efectivoEsperado:
+      estado.baseHoy + ventasEfectivoHoy + abonosEfectivoHoy - gastosHoy - devolucionesHoy,
   };
 }
 
@@ -119,7 +133,7 @@ export interface Arqueo {
 
 /**
  * Registra un cierre de caja con el conteo físico del cajón.
- * Toma una foto del momento (base, ventas, gastos, esperado) para que el
+ * Toma una foto del momento (base, ventas, abonos, devoluciones, gastos, esperado) para que el
  * historial no cambie aunque luego se ajusten esos valores. Devuelve la diferencia.
  */
 export async function registrarArqueo(
@@ -138,6 +152,8 @@ export async function registrarArqueo(
     fecha: new Date(),
     base: resumen.baseHoy,
     ventasEfectivo: resumen.ventasEfectivoHoy,
+    abonos: resumen.abonosEfectivoHoy,
+    devoluciones: resumen.devolucionesHoy,
     gastos: resumen.gastosHoy,
     esperado: resumen.efectivoEsperado,
     contado,

@@ -173,6 +173,12 @@ pub fn run() {
             sql: include_str!("../migrations/0006_sync_facetas.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 7,
+            description: "arqueo_desglose",
+            sql: include_str!("../migrations/0007_arqueo_desglose.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

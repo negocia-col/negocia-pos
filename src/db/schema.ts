@@ -162,6 +162,9 @@ export const cashCounts = sqliteTable('cash_counts', {
   fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
   base: real('base').notNull(),
   ventasEfectivo: real('ventas_efectivo').notNull(),
+  // Foto completa del desglose (0007): los abonos suman al cajón, las devoluciones restan.
+  abonos: real('abonos').notNull().default(0),
+  devoluciones: real('devoluciones').notNull().default(0),
   gastos: real('gastos').notNull(),
   esperado: real('esperado').notNull(),
   contado: real('contado').notNull(),

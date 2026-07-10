@@ -119,6 +119,9 @@ export function CashView() {
             {formatoCOP(resumen.ventasEfectivoHoy)}
             {resumen.abonosEfectivoHoy > 0 && <> + abonos {formatoCOP(resumen.abonosEfectivoHoy)}</>}{' '}
             − gastos {formatoCOP(resumen.gastosHoy)}
+            {resumen.devolucionesHoy > 0 && (
+              <> − devoluciones {formatoCOP(resumen.devolucionesHoy)}</>
+            )}
           </p>
         </div>
       </div>
