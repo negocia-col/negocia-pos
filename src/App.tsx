@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { initDb } from '@/db';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { FirstAdminSetup } from '@/features/auth/components/first-admin-setup';
 import { LoginScreen } from '@/features/auth/components/login-screen';
 import { LockScreen } from '@/features/auth/components/lock-screen';
+import { LicenseScreen } from '@/features/licencia/components/license-screen';
+import { obtenerEstadoLicencia, type EstadoLicencia } from '@/features/licencia/services/license-repo';
+import { respaldoAutomatico } from '@/features/respaldo/services/auto-backup';
 import { MainShell } from '@/shared/components/main-shell';
 
 export default function App() {
   const [dbLista, setDbLista] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [licencia, setLicencia] = useState<EstadoLicencia | null>(null);
 
   const necesitaSetup = useAuthStore((s) => s.necesitaSetup);
   const vendedorActivo = useAuthStore((s) => s.vendedorActivo);
@@ -18,9 +22,19 @@ export default function App() {
   useEffect(() => {
     initDb()
       .then(() => revisarSetup())
-      .then(() => setDbLista(true))
+      .then(() => obtenerEstadoLicencia())
+      .then((lic) => {
+        setLicencia(lic);
+        setDbLista(true);
+        // Copia de seguridad diaria en segundo plano; silenciosa a propósito.
+        respaldoAutomatico().catch(() => {});
+      })
       .catch((e: unknown) => setError(String(e)));
   }, [revisarSetup]);
+
+  const refrescarLicencia = useCallback(() => {
+    obtenerEstadoLicencia().then(setLicencia);
+  }, []);
 
   if (error) {
     return (
@@ -39,9 +53,10 @@ export default function App() {
   }
 
   if (necesitaSetup) return <FirstAdminSetup />;
+  if (licencia?.tipo === 'vencida') return <LicenseScreen onActivada={refrescarLicencia} />;
   if (!vendedorActivo) return <LoginScreen />;
   if (bloqueado) return <LockScreen />;
-  return <MainShell />;
+  return <MainShell licencia={licencia} />;
 }
 
 function Centro({ children }: { children: React.ReactNode }) {

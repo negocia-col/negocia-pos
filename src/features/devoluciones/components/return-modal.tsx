@@ -6,7 +6,7 @@ import {
 } from '../services/returns-repo';
 import type { Venta } from '@/features/ventas/services/sales-repo';
 import { useAuthStore } from '@/features/auth/store/auth-store';
-import { formatoCOP, fechaHora } from '@/shared/lib/format';
+import { formatoCOP, fechaHora, numeroVenta } from '@/shared/lib/format';
 
 export function ReturnModal({
   venta,
@@ -82,7 +82,7 @@ export function ReturnModal({
           <div>
             <h3 className="text-lg font-semibold text-white">Devolver productos</h3>
             <p className="text-sm text-gray-400">
-              Venta del {fechaHora(venta.fecha)} · {formatoCOP(venta.total)}
+              Venta {numeroVenta(venta.consecutivo) || 'sin número'} · {fechaHora(venta.fecha)} · {formatoCOP(venta.total)}
             </p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-white">

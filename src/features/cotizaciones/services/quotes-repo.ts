@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { quotes } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
@@ -22,6 +22,8 @@ export interface NuevaCotizacion {
 
 export interface Cotizacion {
   id: string;
+  /** Numeración corrida propia (COT-0001). */
+  consecutivo: number | null;
   clienteNombre: string | null;
   items: ItemCotizacion[];
   total: number;
@@ -59,6 +61,8 @@ export async function crearCotizacion(data: NuevaCotizacion): Promise<Cotizacion
 
   await db.insert(quotes).values({
     id,
+    // Serie propia de cotizaciones, independiente de la de ventas.
+    consecutivo: sql`(SELECT COALESCE(MAX(consecutivo), 0) + 1 FROM quotes)`,
     clienteNombre: data.clienteNombre,
     items: JSON.stringify(data.items),
     total,
@@ -66,8 +70,9 @@ export async function crearCotizacion(data: NuevaCotizacion): Promise<Cotizacion
     vigencia,
     convertidaASale: false,
   });
+  const [fila] = await db.select({ consecutivo: quotes.consecutivo }).from(quotes).where(eq(quotes.id, id));
 
-  return { id, clienteNombre: data.clienteNombre, items: data.items, total, fecha, vigencia, convertidaASale: false };
+  return { id, consecutivo: fila?.consecutivo ?? null, clienteNombre: data.clienteNombre, items: data.items, total, fecha, vigencia, convertidaASale: false };
 }
 
 /** Lista las cotizaciones (más recientes primero), con sus ítems ya parseados. */
@@ -76,6 +81,7 @@ export async function listarCotizaciones(limite = 100): Promise<Cotizacion[]> {
   const filas = await db.select().from(quotes).orderBy(desc(quotes.fecha)).limit(limite);
   return filas.map((f) => ({
     id: f.id,
+    consecutivo: f.consecutivo,
     clienteNombre: f.clienteNombre,
     items: parseItems(f.items),
     total: f.total,

@@ -8,7 +8,7 @@ import {
   type ItemCotizacion,
 } from '../services/quotes-repo';
 import { listarProductos, type Producto } from '@/features/inventario/services/products-repo';
-import { formatoCOP, fechaHora } from '@/shared/lib/format';
+import { formatoCOP, fechaHora, numeroCotizacion } from '@/shared/lib/format';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { QuotePdfModal } from './quote-pdf-modal';
 
@@ -221,6 +221,7 @@ export function QuotesView() {
           <table className="w-full text-sm">
             <thead className="bg-gray-900 text-left text-xs uppercase text-gray-500">
               <tr>
+                <th className="px-4 py-3 font-medium">No.</th>
                 <th className="px-4 py-3 font-medium">Fecha</th>
                 <th className="px-4 py-3 font-medium">Cliente</th>
                 <th className="px-4 py-3 font-medium">Vigencia</th>
@@ -232,6 +233,7 @@ export function QuotesView() {
             <tbody>
               {cotizaciones.map((c) => (
                 <tr key={c.id} className="border-t border-gray-800 bg-gray-950 hover:bg-gray-900/60">
+                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{numeroCotizacion(c.consecutivo) || '—'}</td>
                   <td className="px-4 py-3 text-gray-400">{fechaHora(c.fecha)}</td>
                   <td className="px-4 py-3 text-white">{c.clienteNombre ?? '—'}</td>
                   <td className="px-4 py-3 text-gray-400">

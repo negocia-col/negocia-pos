@@ -1,25 +1,40 @@
+import { useEffect, useState } from 'react';
 import type { Cotizacion } from '../services/quotes-repo';
-import { formatoCOP, fechaHora } from '@/shared/lib/format';
+import { obtenerNegocio, type Negocio } from '@/features/negocio/services/business-repo';
+import { formatoCOP, fechaHora, numeroCotizacion } from '@/shared/lib/format';
 
 interface QuotePdfModalProps {
   cotizacion: Cotizacion;
-  negocioNombre?: string;
   onClose: () => void;
 }
 
-export function QuotePdfModal({ cotizacion, negocioNombre = 'NegocIA POS', onClose }: QuotePdfModalProps) {
+export function QuotePdfModal({ cotizacion, onClose }: QuotePdfModalProps) {
+  // Encabezado con los datos reales del negocio (pestaña Negocio).
+  const [negocio, setNegocio] = useState<Negocio | null>(null);
+  useEffect(() => {
+    obtenerNegocio().then(setNegocio).catch(() => setNegocio(null));
+  }, []);
+  const negocioNombre = negocio?.nombre || 'NegocIA POS';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
       <div className="max-h-[90vh] w-full max-w-md overflow-auto rounded-2xl bg-gray-900 p-6">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-green-400">Cotización</h3>
+          <h3 className="text-lg font-semibold text-green-400">
+            Cotización {numeroCotizacion(cotizacion.consecutivo)}
+          </h3>
           <span className="text-sm text-gray-400">{formatoCOP(cotizacion.total)}</span>
         </div>
 
         {/* Documento en fondo blanco: es lo único que se imprime / guarda en PDF (#cotizacion). */}
         <div id="cotizacion" className="mx-auto max-w-sm rounded-lg bg-[#fff] px-6 py-5 text-sm text-black">
+          {negocio?.logo && (
+            <img src={negocio.logo} alt="" className="mx-auto mb-2 max-h-14 object-contain" />
+          )}
           <p className="text-center text-base font-bold uppercase">{negocioNombre}</p>
-          <p className="mt-0.5 text-center text-xs text-neutral-600">COTIZACIÓN</p>
+          {negocio?.nit && <p className="text-center text-xs text-neutral-600">NIT {negocio.nit}</p>}
+          <p className="mt-0.5 text-center text-xs text-neutral-600">
+            COTIZACIÓN {numeroCotizacion(cotizacion.consecutivo)}
+          </p>
           <div className="my-3 border-t border-neutral-300" />
           <p className="text-xs">Fecha: {fechaHora(cotizacion.fecha)}</p>
           {cotizacion.clienteNombre && <p className="text-xs">Cliente: {cotizacion.clienteNombre}</p>}

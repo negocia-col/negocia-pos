@@ -6,7 +6,7 @@ import {
   type MetodoPago,
   type VentaRegistrada,
 } from '../services/sales-repo';
-import { formatoCOP, fechaHora } from '@/shared/lib/format';
+import { formatoCOP, fechaHora, numeroVenta } from '@/shared/lib/format';
 import { ReceiptModal } from './receipt-modal';
 import { ReturnModal } from '@/features/devoluciones/components/return-modal';
 import { idsVentasConDevolucion } from '@/features/devoluciones/services/returns-repo';
@@ -49,6 +49,7 @@ export function SalesHistory() {
     setRecibo({
       venta: {
         id: v.id,
+        consecutivo: v.consecutivo,
         fecha: v.fecha,
         total: v.total,
         metodoPago: v.metodoPago as MetodoPago,
@@ -85,6 +86,7 @@ export function SalesHistory() {
           <table className="w-full text-sm">
             <thead className="bg-gray-900 text-left text-xs uppercase text-gray-500">
               <tr>
+                <th className="px-4 py-3 font-medium">No.</th>
                 <th className="px-4 py-3 font-medium">Fecha</th>
                 <th className="px-4 py-3 font-medium">Vendedor</th>
                 <th className="px-4 py-3 font-medium">Cliente</th>
@@ -96,6 +98,7 @@ export function SalesHistory() {
             <tbody>
               {ventas.map((v) => (
                 <tr key={v.id} className="border-t border-gray-800 bg-gray-950 hover:bg-gray-900/60">
+                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{numeroVenta(v.consecutivo) || '—'}</td>
                   <td className="px-4 py-3 text-gray-300">{fechaHora(v.fecha)}</td>
                   <td className="px-4 py-3 text-gray-300">{v.vendedorNombre ?? '—'}</td>
                   <td className="px-4 py-3 text-gray-400">{v.clienteNombre ?? '—'}</td>

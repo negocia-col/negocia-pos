@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { generarReporte, type Periodo, type Reporte } from '../services/reports-repo';
+import { obtenerNegocio } from '@/features/negocio/services/business-repo';
 import { formatoCOP, fechaHora } from '@/shared/lib/format';
 
 const PERIODOS: { id: Periodo; label: string }[] = [
@@ -20,6 +21,13 @@ export function ReportsView() {
   const [periodo, setPeriodo] = useState<Periodo>('hoy');
   const [reporte, setReporte] = useState<Reporte | null>(null);
   const [cargando, setCargando] = useState(true);
+  const [nombreNegocio, setNombreNegocio] = useState('NegocIA POS');
+
+  useEffect(() => {
+    obtenerNegocio()
+      .then((n) => n.nombre && setNombreNegocio(n.nombre))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let vivo = true;
@@ -72,7 +80,7 @@ export function ReportsView() {
         /* Documento imprimible: colores fijos (neutral), no cambian con el tema claro/oscuro. */
         <div id="reporte" className="mx-auto rounded-xl bg-[#fff] px-8 py-7 text-black">
           <div className="text-center">
-            <p className="text-lg font-bold uppercase">NegocIA POS</p>
+            <p className="text-lg font-bold uppercase">{nombreNegocio}</p>
             <p className="text-sm text-neutral-600">Reporte · {PERIODO_TITULO[periodo]}</p>
             <p className="mt-0.5 text-xs text-neutral-500">Generado: {fechaHora(reporte.hasta)}</p>
           </div>

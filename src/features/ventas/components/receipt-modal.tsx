@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import type { VentaRegistrada } from '../services/sales-repo';
-import { formatoCOP, fechaHora } from '@/shared/lib/format';
+import { obtenerNegocio, type Negocio } from '@/features/negocio/services/business-repo';
+import { formatoCOP, fechaHora, numeroVenta } from '@/shared/lib/format';
 
 const METODO_LABEL: Record<string, string> = {
   efectivo: 'Efectivo',
@@ -11,17 +13,22 @@ interface ReceiptModalProps {
   venta: VentaRegistrada;
   vendedorNombre: string;
   clienteNombre?: string | null;
-  negocioNombre?: string;
   onClose: () => void;
 }
 
-export function ReceiptModal({
-  venta,
-  vendedorNombre,
-  clienteNombre,
-  negocioNombre = 'NegocIA POS',
-  onClose,
-}: ReceiptModalProps) {
+export function ReceiptModal({ venta, vendedorNombre, clienteNombre, onClose }: ReceiptModalProps) {
+  // Formato configurable del recibo (pestaña Negocio): logo + 5 renglones
+  // arriba + 3 abajo. Se lee aquí para que TODA impresión salga igual.
+  const [negocio, setNegocio] = useState<Negocio | null>(null);
+  useEffect(() => {
+    obtenerNegocio().then(setNegocio).catch(() => setNegocio(null));
+  }, []);
+
+  const arriba = negocio?.recibo.arriba.filter((l) => l.trim()) ?? [];
+  const abajo = negocio?.recibo.abajo.filter((l) => l.trim()) ?? [];
+  const encabezado = arriba.length ? arriba : [negocio?.nombre || 'NegocIA POS'];
+  const despedida = abajo.length ? abajo : ['¡Gracias por su compra!'];
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
       <div className="w-full max-w-sm rounded-2xl bg-gray-900 p-6">
@@ -36,8 +43,20 @@ export function ReceiptModal({
           id="recibo"
           className="mx-auto max-w-xs rounded-lg bg-[#fff] px-5 py-4 font-mono text-xs text-black"
         >
-          <p className="text-center text-sm font-bold uppercase">{negocioNombre}</p>
-          <p className="mt-1 text-center text-[11px]">Recibo de venta</p>
+          {negocio?.logo && (
+            <img src={negocio.logo} alt="" className="mx-auto mb-2 max-h-14 object-contain" />
+          )}
+          {encabezado.map((linea, i) => (
+            <p
+              key={i}
+              className={`text-center ${i === 0 ? 'text-sm font-bold uppercase' : 'text-[11px]'}`}
+            >
+              {linea}
+            </p>
+          ))}
+          <p className="mt-1 text-center text-[11px]">
+            Recibo de venta {numeroVenta(venta.consecutivo)}
+          </p>
           <div className="my-2 border-t border-dashed border-neutral-400" />
           <p>{fechaHora(venta.fecha)}</p>
           <p>Atendió: {vendedorNombre}</p>
@@ -63,7 +82,11 @@ export function ReceiptModal({
           </div>
           <p className="mt-1">Pago: {METODO_LABEL[venta.metodoPago] ?? venta.metodoPago}</p>
           <div className="my-2 border-t border-dashed border-neutral-400" />
-          <p className="text-center text-[11px]">¡Gracias por su compra!</p>
+          {despedida.map((linea, i) => (
+            <p key={i} className="text-center text-[11px]">
+              {linea}
+            </p>
+          ))}
         </div>
 
         <div className="mt-4 flex gap-2">

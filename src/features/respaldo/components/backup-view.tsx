@@ -1,5 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { crearRespaldo, restaurarRespaldo } from '../services/backup-repo';
+import {
+  listarRespaldosAuto,
+  abrirCarpetaRespaldos,
+  type RespaldoAuto,
+} from '../services/auto-backup';
 
 /** Los comandos de Tauri rechazan con un texto plano; los Error traen .message. */
 function mensajeError(e: unknown, fallback: string): string {
@@ -12,6 +17,11 @@ export function BackupView() {
   const [trabajando, setTrabajando] = useState<'respaldo' | 'restaurar' | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [autos, setAutos] = useState<RespaldoAuto[]>([]);
+
+  useEffect(() => {
+    listarRespaldosAuto().then(setAutos).catch(() => {});
+  }, []);
 
   async function onRespaldar() {
     setMsg(null);
@@ -85,6 +95,40 @@ export function BackupView() {
         >
           {trabajando === 'restaurar' ? 'Restaurando…' : 'Restaurar respaldo'}
         </button>
+      </div>
+
+      {/* Respaldos automáticos */}
+      <div className="mt-3 rounded-xl border border-gray-800 bg-gray-900 p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-sm font-medium text-white">
+              Respaldo automático diario
+              <span className="ml-2 rounded-full bg-green-900/40 px-2 py-0.5 text-xs text-green-400">
+                activo
+              </span>
+            </p>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Cada día, al abrir el programa, se guarda una copia sola (se conservan las últimas 7).
+              Para llevarla a una USB, abre la carpeta y copia el archivo más reciente.
+            </p>
+          </div>
+          <button
+            onClick={() => abrirCarpetaRespaldos().catch(() => {})}
+            className="shrink-0 rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 hover:bg-gray-700"
+          >
+            Abrir carpeta
+          </button>
+        </div>
+        {autos.length > 0 && (
+          <ul className="mt-3 space-y-1">
+            {autos.map((r) => (
+              <li key={r.nombre} className="flex justify-between text-xs text-gray-400">
+                <span className="font-mono">{r.nombre}</span>
+                <span>{(r.bytes / 1024 / 1024).toFixed(1)} MB</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {msg && <p className="mt-4 whitespace-pre-line text-sm text-green-400">{msg}</p>}

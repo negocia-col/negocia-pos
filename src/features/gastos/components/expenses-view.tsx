@@ -6,7 +6,7 @@ import {
   CATEGORIAS_GASTO,
   type Gasto,
 } from '../services/expenses-repo';
-import { formatoCOP, fechaHora } from '@/shared/lib/format';
+import { formatoCOP, fechaHora, numeroGasto } from '@/shared/lib/format';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 
 type Periodo = 'hoy' | 'semana' | 'mes' | 'todo';
@@ -171,6 +171,7 @@ export function ExpensesView() {
           <table className="w-full text-sm">
             <thead className="bg-gray-900 text-left text-xs uppercase text-gray-500">
               <tr>
+                <th className="px-4 py-3 font-medium">No.</th>
                 <th className="px-4 py-3 font-medium">Fecha</th>
                 <th className="px-4 py-3 font-medium">Categoría</th>
                 <th className="px-4 py-3 font-medium">Descripción</th>
@@ -182,6 +183,7 @@ export function ExpensesView() {
             <tbody>
               {visibles.map((g) => (
                 <tr key={g.id} className="border-t border-gray-800 bg-gray-950 hover:bg-gray-900/60">
+                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{numeroGasto(g.consecutivo) || '—'}</td>
                   <td className="px-4 py-3 text-gray-400">{fechaHora(g.fecha)}</td>
                   <td className="px-4 py-3">
                     <span className="rounded-full bg-gray-800 px-2.5 py-0.5 text-xs text-gray-300">

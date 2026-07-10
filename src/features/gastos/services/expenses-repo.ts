@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { expenses, users } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
@@ -16,6 +16,8 @@ export const CATEGORIAS_GASTO = [
 /** Un egreso del negocio. */
 export interface Gasto {
   id: string;
+  /** Numeración corrida propia (G-0001). */
+  consecutivo: number | null;
   fecha: Date;
   categoria: string;
   monto: number;
@@ -41,6 +43,7 @@ export async function registrarGasto(
   const db = getDb();
   await db.insert(expenses).values({
     id: newId(),
+    consecutivo: sql`(SELECT COALESCE(MAX(consecutivo), 0) + 1 FROM expenses)`,
     fecha: new Date(),
     categoria,
     monto: data.monto,
@@ -61,6 +64,7 @@ export async function listarGastos(limite = 200): Promise<Gasto[]> {
 
   return filas.map((f) => ({
     id: f.id,
+    consecutivo: f.consecutivo,
     fecha: f.fecha,
     categoria: f.categoria,
     monto: f.monto,

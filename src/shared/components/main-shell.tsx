@@ -14,6 +14,8 @@ import { ActivityView } from '@/features/actividad/components/activity-view';
 import { BackupView } from '@/features/respaldo/components/backup-view';
 import { SyncView } from '@/features/sync/components/sync-view';
 import { sincronizar } from '@/features/sync/services/sync-uploader';
+import { BusinessView } from '@/features/negocio/components/business-view';
+import { type EstadoLicencia } from '@/features/licencia/services/license-repo';
 import { Logo } from '@/shared/components/logo';
 import { alternarTema, temaGuardado, type Tema } from '@/shared/lib/tema';
 
@@ -29,10 +31,11 @@ type Vista =
   | 'reportes'
   | 'actividad'
   | 'vendedores'
+  | 'negocio'
   | 'respaldo'
   | 'nube';
 
-export function MainShell() {
+export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   const vendedor = useAuthStore((s) => s.vendedorActivo);
   const bloquear = useAuthStore((s) => s.bloquear);
   const cerrarSesion = useAuthStore((s) => s.cerrarSesion);
@@ -103,6 +106,11 @@ export function MainShell() {
               </TabBtn>
             )}
             {esAdmin && (
+              <TabBtn activa={vista === 'negocio'} onClick={() => setVista('negocio')}>
+                Negocio
+              </TabBtn>
+            )}
+            {esAdmin && (
               <TabBtn activa={vista === 'respaldo'} onClick={() => setVista('respaldo')}>
                 Respaldo
               </TabBtn>
@@ -115,6 +123,15 @@ export function MainShell() {
           </nav>
         </div>
         <div className="flex shrink-0 items-center gap-3">
+          {licencia?.tipo === 'prueba' && (
+            <button
+              onClick={() => esAdmin && setVista('negocio')}
+              className="rounded-full bg-amber-900/40 px-3 py-1 text-xs font-medium text-amber-400"
+              title={esAdmin ? 'Ir a Negocio para activar' : 'Pídele al administrador activar el programa'}
+            >
+              Prueba: {licencia.diasRestantes} día(s)
+            </button>
+          )}
           <span className="text-sm text-gray-400">
             {vendedor?.nombre}
             <span className="ml-2 rounded-full bg-gray-800 px-2 py-0.5 text-xs">
@@ -156,6 +173,7 @@ export function MainShell() {
         {vista === 'reportes' && <ReportsView />}
         {vista === 'actividad' && esAdmin && <ActivityView />}
         {vista === 'vendedores' && esAdmin && <UsersManager />}
+        {vista === 'negocio' && esAdmin && <BusinessView />}
         {vista === 'respaldo' && esAdmin && <BackupView />}
         {vista === 'nube' && esAdmin && <SyncView />}
       </main>

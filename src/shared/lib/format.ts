@@ -13,3 +13,18 @@ export function fechaHora(fecha: Date): string {
     minute: '2-digit',
   });
 }
+
+/** Consecutivo de factura de venta (ej: No. 000123). */
+export function numeroVenta(consecutivo: number | null): string {
+  return consecutivo ? `No. ${String(consecutivo).padStart(6, '0')}` : '';
+}
+
+/** Consecutivo de cotización (ej: COT-0012). */
+export function numeroCotizacion(consecutivo: number | null): string {
+  return consecutivo ? `COT-${String(consecutivo).padStart(4, '0')}` : '';
+}
+
+/** Consecutivo de gasto (ej: G-0034). */
+export function numeroGasto(consecutivo: number | null): string {
+  return consecutivo ? `G-${String(consecutivo).padStart(4, '0')}` : '';
+}

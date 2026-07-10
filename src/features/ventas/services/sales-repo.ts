@@ -24,6 +24,8 @@ export interface NuevaVenta {
 /** Lo que se devuelve tras cobrar, para imprimir el recibo. */
 export interface VentaRegistrada {
   id: string;
+  /** Número de factura corrido (No. 000123). */
+  consecutivo: number | null;
   fecha: Date;
   total: number;
   metodoPago: MetodoPago;
@@ -32,6 +34,7 @@ export interface VentaRegistrada {
 
 export interface Venta {
   id: string;
+  consecutivo: number | null;
   fecha: Date;
   vendedorId: string | null;
   vendedorNombre: string | null;
@@ -75,6 +78,9 @@ export async function registrarVenta(data: NuevaVenta): Promise<VentaRegistrada>
   const queries: QueryConstruible[] = [
     db.insert(sales).values({
       id: saleId,
+      // Numeración corrida asignada por la base dentro de la misma transacción
+      // (un solo cajero por instalación → sin carreras).
+      consecutivo: sql`(SELECT COALESCE(MAX(consecutivo), 0) + 1 FROM sales)`,
       fecha,
       vendedorId: data.vendedorId,
       clienteId: data.clienteId,
@@ -122,7 +128,20 @@ export async function registrarVenta(data: NuevaVenta): Promise<VentaRegistrada>
 
   await ejecutarTransaccion(queries);
 
-  return { id: saleId, fecha, total, metodoPago: data.metodoPago, items: data.items };
+  // El número quedó asignado dentro de la transacción: se lee para el recibo.
+  const [fila] = await db
+    .select({ consecutivo: sales.consecutivo })
+    .from(sales)
+    .where(eq(sales.id, saleId));
+
+  return {
+    id: saleId,
+    consecutivo: fila?.consecutivo ?? null,
+    fecha,
+    total,
+    metodoPago: data.metodoPago,
+    items: data.items,
+  };
 }
 
 /** Historial de ventas (más recientes primero) con el nombre del vendedor y del cliente. */
@@ -147,6 +166,7 @@ export async function listarVentas(limite = 100): Promise<Venta[]> {
 
   return filas.map((f) => ({
     id: f.id,
+    consecutivo: f.consecutivo,
     fecha: f.fecha,
     vendedorId: f.vendedorId,
     vendedorNombre: f.vendedorId ? vendedores.get(f.vendedorId) ?? null : null,

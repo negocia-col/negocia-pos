@@ -134,6 +134,87 @@ fn reiniciar_app(app: tauri::AppHandle) {
     app.restart();
 }
 
+/// Carpeta de respaldos automáticos diarios (dentro de los datos de la app).
+fn ruta_respaldos_auto(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("respaldos-auto");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+/// Prepara el respaldo automático del día: si el de hoy ya existe devuelve None;
+/// si falta, borra los más viejos (deja 6 + el que se va a crear = 7) y devuelve
+/// la ruta donde el frontend debe crear la copia (VACUUM INTO desde la conexión viva).
+#[tauri::command]
+fn preparar_respaldo_auto(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let dir = ruta_respaldos_auto(&app)?;
+    // Fecha local del PC del negocio (app offline: esa ES la fecha del local).
+    let hoy = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let destino = dir.join(format!("auto-{hoy}.db"));
+    if destino.exists() {
+        return Ok(None);
+    }
+    // Rotación: conservar solo los 6 más recientes (el de hoy será el séptimo).
+    let mut respaldos: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.starts_with("auto-") && n.ends_with(".db"))
+                .unwrap_or(false)
+        })
+        .collect();
+    respaldos.sort(); // el nombre lleva la fecha → orden alfabético = cronológico
+    while respaldos.len() > 6 {
+        let viejo = respaldos.remove(0);
+        let _ = std::fs::remove_file(viejo);
+    }
+    Ok(Some(destino.to_string_lossy().into_owned()))
+}
+
+/// Lista los respaldos automáticos existentes (nombre y tamaño), recientes primero.
+#[tauri::command]
+fn listar_respaldos_auto(app: tauri::AppHandle) -> Result<Vec<(String, u64)>, String> {
+    let dir = ruta_respaldos_auto(&app)?;
+    let mut filas: Vec<(String, u64)> = std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter_map(|e| {
+            let nombre = e.file_name().to_str()?.to_string();
+            if !nombre.starts_with("auto-") || !nombre.ends_with(".db") {
+                return None;
+            }
+            let bytes = e.metadata().ok()?.len();
+            Some((nombre, bytes))
+        })
+        .collect();
+    filas.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(filas)
+}
+
+/// Abre la carpeta de respaldos automáticos en el explorador de archivos,
+/// para que el dueño pueda copiarlos a una USB fácilmente.
+#[tauri::command]
+fn abrir_carpeta_respaldos(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = ruta_respaldos_auto(&app)?;
+    #[cfg(target_os = "macos")]
+    let programa = "open";
+    #[cfg(target_os = "windows")]
+    let programa = "explorer";
+    #[cfg(target_os = "linux")]
+    let programa = "xdg-open";
+    std::process::Command::new(programa)
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let migrations = vec![
@@ -179,6 +260,12 @@ pub fn run() {
             sql: include_str!("../migrations/0007_arqueo_desglose.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 8,
+            description: "negocio_consecutivos_licencia",
+            sql: include_str!("../migrations/0008_negocio_consecutivos.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -194,7 +281,10 @@ pub fn run() {
             verificar_respaldo,
             restaurar_db,
             reiniciar_app,
-            ejecutar_transaccion
+            ejecutar_transaccion,
+            preparar_respaldo_auto,
+            listar_respaldos_auto,
+            abrir_carpeta_respaldos
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

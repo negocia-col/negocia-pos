@@ -66,6 +66,8 @@ export const customers = sqliteTable('customers', {
 
 export const sales = sqliteTable('sales', {
   id: text('id').primaryKey(),
+  // Numeración corrida de facturas de venta (por instalación).
+  consecutivo: integer('consecutivo'),
   fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
   vendedorId: text('vendedor_id').references(() => users.id),
   clienteId: text('cliente_id').references(() => customers.id),
@@ -89,6 +91,7 @@ export const saleItems = sqliteTable('sale_items', {
 
 export const expenses = sqliteTable('expenses', {
   id: text('id').primaryKey(),
+  consecutivo: integer('consecutivo'),
   fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
   categoria: text('categoria').notNull(),
   monto: real('monto').notNull(),
@@ -140,6 +143,7 @@ export const wastage = sqliteTable('wastage', {
 
 export const quotes = sqliteTable('quotes', {
   id: text('id').primaryKey(),
+  consecutivo: integer('consecutivo'),
   clienteNombre: text('cliente_nombre'),
   items: text('items').notNull(),
   total: real('total').notNull(),
@@ -181,6 +185,16 @@ export const syncOutbox = sqliteTable('sync_outbox', {
   payload: text('payload').notNull(),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
   sincronizado: integer('sincronizado', { mode: 'boolean' }).notNull().default(false),
+});
+
+// Licencia del programa (1 sola fila, id=1). Sin activar = días de prueba
+// contados desde primer_uso. El código se valida offline (firma Ed25519).
+export const license = sqliteTable('license', {
+  id: integer('id').primaryKey(),
+  codigo: text('codigo'),
+  cliente: text('cliente'),
+  activadaAt: integer('activada_at', { mode: 'timestamp' }),
+  primerUso: integer('primer_uso', { mode: 'timestamp' }).notNull(),
 });
 
 // Vínculo del local con su empresa en la nube (1 sola fila, id=1). Puente PRP-014.
