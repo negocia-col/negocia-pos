@@ -118,14 +118,14 @@ export function QuotesView() {
           value={clienteNombre}
           onChange={(e) => setClienteNombre(e.target.value)}
           placeholder="Cliente (opcional)"
-          className="mb-3 w-full rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+          className="mb-3 w-full rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
         />
 
         <div className="flex flex-wrap gap-2">
           <select
             value={productId}
             onChange={(e) => setProductId(e.target.value)}
-            className="min-w-48 flex-1 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none focus:ring-2 focus:ring-green-500"
+            className="min-w-48 flex-1 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none focus:ring-2 focus:ring-green-500"
           >
             <option value="">Elige un producto…</option>
             {productos.map((p) => (
@@ -140,11 +140,11 @@ export function QuotesView() {
             onKeyDown={(e) => e.key === 'Enter' && agregarLinea()}
             inputMode="numeric"
             placeholder="Cantidad"
-            className="w-32 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="w-32 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <button
             onClick={agregarLinea}
-            className="rounded-lg bg-gray-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-gray-600"
+            className="rounded-xl bg-gray-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-gray-600"
           >
             Agregar
           </button>
@@ -156,7 +156,7 @@ export function QuotesView() {
             {lineas.map((l) => (
               <div
                 key={l.productId}
-                className="flex items-center justify-between rounded-lg bg-gray-800/60 px-3 py-2 text-sm"
+                className="flex items-center justify-between rounded-xl bg-gray-800/60 px-3 py-2 text-sm"
               >
                 <span className="text-white">
                   {l.nombre}
@@ -185,7 +185,7 @@ export function QuotesView() {
             <button
               key={v.dias}
               onClick={() => setDiasVigencia(v.dias)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
                 diasVigencia === v.dias
                   ? 'bg-green-600 text-ink'
                   : 'bg-gray-800 text-gray-400 hover:text-white'
@@ -200,7 +200,7 @@ export function QuotesView() {
             <button
               onClick={guardar}
               disabled={guardando || lineas.length === 0}
-              className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
+              className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
             >
               {guardando ? 'Guardando…' : 'Guardar cotización'}
             </button>
@@ -258,14 +258,14 @@ export function QuotesView() {
                     <div className="flex justify-end gap-2">
                       <button
                         onClick={() => setPdf(c)}
-                        className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
+                        className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
                       >
                         PDF
                       </button>
                       {!c.convertidaASale && (
                         <button
                           onClick={() => convertir(c)}
-                          className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-green-300 hover:bg-green-900/40"
+                          className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-green-300 hover:bg-green-900/40"
                           title="Crear la venta y descontar el stock"
                         >
                           Convertir en venta
@@ -273,7 +273,7 @@ export function QuotesView() {
                       )}
                       <button
                         onClick={() => eliminar(c.id)}
-                        className="rounded-lg bg-gray-800 px-2.5 py-1.5 text-xs text-gray-500 hover:bg-red-900/40 hover:text-red-400"
+                        className="rounded-xl bg-gray-800 px-2.5 py-1.5 text-xs text-gray-500 hover:bg-red-900/40 hover:text-red-400"
                         title="Borrar cotización"
                       >
                         ✕

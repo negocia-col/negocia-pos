@@ -54,7 +54,7 @@ export function ActivityView() {
           <button
             key={p.id}
             onClick={() => setPeriodo(p.id)}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
+            className={`rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${
               periodo === p.id ? 'bg-green-600 text-ink' : 'bg-gray-800 text-gray-400 hover:text-white'
             }`}
           >

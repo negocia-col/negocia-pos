@@ -141,19 +141,19 @@ export function CashView() {
             onKeyDown={(e) => e.key === 'Enter' && onRegistrarArqueo()}
             inputMode="numeric"
             placeholder="¿Cuánto contaste?"
-            className="w-44 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="w-44 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <input
             value={notaInput}
             onChange={(e) => setNotaInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && onRegistrarArqueo()}
             placeholder="Nota (opcional)"
-            className="min-w-[10rem] flex-1 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="min-w-[10rem] flex-1 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <button
             onClick={onRegistrarArqueo}
             disabled={guardandoArqueo}
-            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
+            className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
           >
             Registrar cierre
           </button>
@@ -175,7 +175,7 @@ export function CashView() {
             {arqueos.map((a) => {
               const c = cuadre(a.diferencia);
               return (
-                <li key={a.id} className="rounded-lg border border-gray-800 bg-gray-950 p-3">
+                <li key={a.id} className="rounded-xl border border-gray-800 bg-gray-950 p-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-gray-500">{fechaHora(a.fecha)}</span>
                     <span className={`text-sm font-semibold ${c.clase}`}>{c.texto}</span>
@@ -211,18 +211,18 @@ export function CashView() {
             onKeyDown={(e) => e.key === 'Enter' && onGuardarHoy()}
             inputMode="numeric"
             placeholder="Monto"
-            className="w-40 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="w-40 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <button
             onClick={onGuardarHoy}
-            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500"
+            className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500"
           >
             Guardar base de hoy
           </button>
           {resumen.ajustadaHoy && (
             <button
               onClick={onQuitarAjuste}
-              className="rounded-lg bg-gray-800 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-700"
+              className="rounded-xl bg-gray-800 px-4 py-2.5 text-sm text-gray-300 hover:bg-gray-700"
             >
               Volver a la de siempre
             </button>
@@ -243,11 +243,11 @@ export function CashView() {
             onKeyDown={(e) => e.key === 'Enter' && onGuardarDefault()}
             inputMode="numeric"
             placeholder="Monto"
-            className="w-40 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="w-40 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <button
             onClick={onGuardarDefault}
-            className="rounded-lg bg-gray-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-gray-600"
+            className="rounded-xl bg-gray-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-gray-600"
           >
             Guardar predeterminada
           </button>

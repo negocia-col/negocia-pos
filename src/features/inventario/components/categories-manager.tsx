@@ -66,12 +66,12 @@ export function CategoriesManager({ onClose }: { onClose: () => void }) {
             onChange={(e) => setNueva(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && agregar()}
             placeholder="Nueva categoría"
-            className="flex-1 rounded-lg bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="flex-1 rounded-xl bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <button
             onClick={agregar}
             disabled={ocupado}
-            className="rounded-lg bg-green-600 px-4 text-sm font-medium text-ink hover:bg-green-500 disabled:opacity-40"
+            className="rounded-xl bg-green-600 px-4 text-sm font-medium text-ink hover:bg-green-500 disabled:opacity-40"
           >
             Añadir
           </button>
@@ -93,11 +93,11 @@ export function CategoriesManager({ onClose }: { onClose: () => void }) {
                     value={editNombre}
                     onChange={(e) => setEditNombre(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && guardarEdicion()}
-                    className="flex-1 rounded-lg bg-gray-700 px-3 py-1.5 text-white outline-none focus:ring-2 focus:ring-green-500"
+                    className="flex-1 rounded-xl bg-gray-700 px-3 py-1.5 text-white outline-none focus:ring-2 focus:ring-green-500"
                   />
                   <button
                     onClick={guardarEdicion}
-                    className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-ink hover:bg-green-500"
+                    className="rounded-xl bg-green-600 px-3 py-1.5 text-xs font-medium text-ink hover:bg-green-500"
                   >
                     Guardar
                   </button>
@@ -110,13 +110,13 @@ export function CategoriesManager({ onClose }: { onClose: () => void }) {
                       setEditId(c.id);
                       setEditNombre(c.nombre);
                     }}
-                    className="rounded-lg bg-gray-700 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-600"
+                    className="rounded-xl bg-gray-700 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-600"
                   >
                     Editar
                   </button>
                   <button
                     onClick={() => borrar(c)}
-                    className="rounded-lg bg-gray-700 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-600"
+                    className="rounded-xl bg-gray-700 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-600"
                   >
                     Borrar
                   </button>

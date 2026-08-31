@@ -41,7 +41,7 @@ export function ReceiptModal({ venta, vendedorNombre, clienteNombre, onClose }: 
             no la de marca que cambia con claro/oscuro). Es lo único que se imprime (#recibo). */}
         <div
           id="recibo"
-          className="mx-auto max-w-xs rounded-lg bg-[#fff] px-5 py-4 font-mono text-xs text-black"
+          className="mx-auto max-w-xs rounded-xl bg-[#fff] px-5 py-4 font-mono text-xs text-black"
         >
           {negocio?.logo && (
             <img src={negocio.logo} alt="" className="mx-auto mb-2 max-h-14 object-contain" />
@@ -92,13 +92,13 @@ export function ReceiptModal({ venta, vendedorNombre, clienteNombre, onClose }: 
         <div className="mt-4 flex gap-2">
           <button
             onClick={() => window.print()}
-            className="flex-1 rounded-lg bg-gray-800 py-3 text-gray-200 hover:bg-gray-700"
+            className="flex-1 rounded-xl bg-gray-800 py-3 text-gray-200 hover:bg-gray-700"
           >
             🖨 Imprimir
           </button>
           <button
             onClick={onClose}
-            className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-ink hover:bg-green-500"
+            className="flex-1 rounded-xl bg-green-600 py-3 font-semibold text-ink hover:bg-green-500"
           >
             Nueva venta
           </button>

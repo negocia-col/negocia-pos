@@ -103,13 +103,13 @@ export function SyncView() {
             <button
               onClick={onSincronizar}
               disabled={sincronizando}
-              className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
+              className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
             >
               {sincronizando ? 'Subiendo…' : 'Sincronizar ahora'}
             </button>
             <button
               onClick={onDesconectar}
-              className="rounded-lg bg-gray-800 px-4 py-2.5 text-sm text-red-400 hover:bg-gray-700"
+              className="rounded-xl bg-gray-800 px-4 py-2.5 text-sm text-red-400 hover:bg-gray-700"
             >
               Desconectar caja
             </button>
@@ -129,12 +129,12 @@ export function SyncView() {
               onChange={(e) => setCodigo(e.target.value.toUpperCase())}
               onKeyDown={(e) => e.key === 'Enter' && onConectar()}
               placeholder="Código de 8 caracteres"
-              className="w-52 rounded-lg bg-gray-800 px-3 py-2.5 text-sm uppercase tracking-widest text-white outline-none placeholder:tracking-normal placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+              className="w-52 rounded-xl bg-gray-800 px-3 py-2.5 text-sm uppercase tracking-widest text-white outline-none placeholder:tracking-normal placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
             />
             <button
               onClick={onConectar}
               disabled={conectando}
-              className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
+              className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
             >
               {conectando ? 'Conectando…' : 'Conectar'}
             </button>

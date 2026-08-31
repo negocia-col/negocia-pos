@@ -123,14 +123,14 @@ export function ReturnModal({
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => cambiar(l, -1)}
-                          className="h-7 w-7 rounded-lg bg-gray-700 text-white hover:bg-gray-600"
+                          className="h-7 w-7 rounded-xl bg-gray-700 text-white hover:bg-gray-600"
                         >
                           −
                         </button>
                         <span className="w-6 text-center text-sm text-white">{cant}</span>
                         <button
                           onClick={() => cambiar(l, 1)}
-                          className="h-7 w-7 rounded-lg bg-gray-700 text-white hover:bg-gray-600"
+                          className="h-7 w-7 rounded-xl bg-gray-700 text-white hover:bg-gray-600"
                         >
                           +
                         </button>
@@ -145,7 +145,7 @@ export function ReturnModal({
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
               placeholder="Motivo (opcional): producto en mal estado, equivocación…"
-              className="mb-3 w-full rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+              className="mb-3 w-full rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
             />
 
             <div className="mb-3 flex items-center justify-between">

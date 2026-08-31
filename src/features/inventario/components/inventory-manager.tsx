@@ -87,13 +87,13 @@ export function InventoryManager() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setGestor('categorias')}
-            className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700"
+            className="rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700"
           >
             Categorías
           </button>
           <button
             onClick={() => setGestor('proveedores')}
-            className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700"
+            className="rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700"
           >
             Proveedores
           </button>
@@ -102,7 +102,7 @@ export function InventoryManager() {
               setCodigoInicial('');
               setEditando('nuevo');
             }}
-            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-ink hover:bg-green-500"
+            className="rounded-xl bg-green-600 px-4 py-2 text-sm font-medium text-ink hover:bg-green-500"
           >
             + Nuevo producto
           </button>
@@ -121,7 +121,7 @@ export function InventoryManager() {
           </span>
           <button
             onClick={() => nuevoConCodigo(sinCoincidencia)}
-            className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-ink hover:bg-amber-500"
+            className="rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-medium text-ink hover:bg-amber-500"
           >
             Crear con este código
           </button>
@@ -198,21 +198,21 @@ export function InventoryManager() {
                     <div className="flex justify-end gap-2">
                       <button
                         onClick={() => setEditando(p)}
-                        className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
+                        className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
                       >
                         Editar
                       </button>
                       {p.activo ? (
                         <button
                           onClick={() => desactivarProducto(p.id).then(recargar)}
-                          className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-700"
+                          className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-700"
                         >
                           Desactivar
                         </button>
                       ) : (
                         <button
                           onClick={() => reactivarProducto(p.id).then(recargar)}
-                          className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-green-400 hover:bg-gray-700"
+                          className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-green-400 hover:bg-gray-700"
                         >
                           Reactivar
                         </button>

@@ -6,6 +6,8 @@
 // pantalla por pantalla. El formato rgb(var() / <alpha-value>) conserva las
 // opacidades tipo bg-gray-800/60.
 module.exports = {
+  // Igual que negocia-web: el tema se marca con la clase .dark en el <html>.
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {

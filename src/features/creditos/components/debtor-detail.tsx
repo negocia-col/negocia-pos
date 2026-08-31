@@ -94,19 +94,19 @@ export function DebtorDetail({
                 onChange={(e) => setMonto(e.target.value.replace(/[^\d]/g, ''))}
                 inputMode="numeric"
                 placeholder="Monto"
-                className="flex-1 rounded-lg bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+                className="flex-1 rounded-xl bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
               />
               <button
                 onClick={() => abonar(Number(monto))}
                 disabled={guardando}
-                className="rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
+                className="rounded-xl bg-green-600 px-4 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
               >
                 Abonar
               </button>
               <button
                 onClick={() => abonar(saldo)}
                 disabled={guardando}
-                className="rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-gray-300 hover:bg-gray-700"
+                className="rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-gray-300 hover:bg-gray-700"
               >
                 Pagar todo
               </button>
@@ -120,7 +120,7 @@ export function DebtorDetail({
           {creditos.map((c) => (
             <div
               key={c.id}
-              className="flex items-center justify-between rounded-lg bg-gray-800/40 px-3 py-2 text-sm"
+              className="flex items-center justify-between rounded-xl bg-gray-800/40 px-3 py-2 text-sm"
             >
               <span className="text-gray-400">{fechaHora(c.fecha)}</span>
               <div className="flex items-center gap-3">

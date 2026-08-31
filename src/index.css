@@ -5,49 +5,12 @@
 /*
  * Temas de NegocIA POS. Los valores son tripletas RGB porque Tailwind los
  * envuelve en rgb(var() / alpha) — ver tailwind.config.cjs.
- * :root = tema oscuro (por defecto). html.light = tema claro.
+ * :root = tema claro. html.dark = tema oscuro (el que trae el POS por defecto).
+ * La marca en el <html> es .dark, igual que en negocia-web: mientras una app
+ * marcara .light y la otra .dark, ningun componente podia copiarse entre las dos
+ * sin quedar con los colores invertidos.
  */
 :root {
-  color-scheme: dark;
-  --blanco: 255 255 255;
-
-  --g100: 244 241 234;
-  --g200: 237 229 212; /* marfil — texto/encabezado claro */
-  --g300: 200 200 194;
-  --g400: 168 168 162;
-  --g500: 107 107 104;
-  --g600: 74 74 71;
-  --g700: 46 46 43;
-  --g800: 36 36 34;
-  --g900: 26 26 24;
-  --g950: 15 15 14;
-
-  --verde300: 168 198 139;
-  --verde400: 132 166 107;
-  --verde500: 122 157 96;
-  --verde600: 107 143 78;
-  --verde700: 88 120 63;
-  --verde900: 40 58 28;
-
-  --rojo400: 224 92 92;
-  --rojo500: 217 79 79;
-  --rojo900: 58 32 32;
-
-  --ambar300: 232 188 120;
-  --ambar400: 224 168 87;
-  --ambar500: 216 159 76;
-  --ambar600: 201 138 61;
-  --ambar700: 168 114 47;
-  --ambar900: 58 45 24;
-
-  --azul400: 91 141 239;
-  --azul500: 91 141 239;
-  --azul900: 30 42 64;
-}
-
-/* Tema claro: mismos roles, invertidos y con contraste verificado.
-   Superficies cálidas (marfil) fieles a la identidad de marca. */
-html.light {
   color-scheme: light;
   --blanco: 26 26 24; /* "texto fuerte" pasa a tinta oscura */
 
@@ -83,6 +46,46 @@ html.light {
   --azul400: 59 107 214;
   --azul500: 47 90 189;
   --azul900: 223 233 251;
+}
+
+/* Tema oscuro: el que el POS abre por defecto. Mismos roles que el claro,
+   invertidos. Los peldaños 700-950 son idénticos a los de negocia-web. */
+html.dark {
+  color-scheme: dark;
+  --blanco: 255 255 255;
+
+  --g100: 244 241 234;
+  --g200: 237 229 212; /* marfil — texto/encabezado claro */
+  --g300: 200 200 194;
+  --g400: 168 168 162;
+  --g500: 107 107 104;
+  --g600: 74 74 71;
+  --g700: 46 46 43;
+  --g800: 36 36 34;
+  --g900: 26 26 24;
+  --g950: 15 15 14;
+
+  --verde300: 168 198 139;
+  --verde400: 132 166 107;
+  --verde500: 122 157 96;
+  --verde600: 107 143 78;
+  --verde700: 88 120 63;
+  --verde900: 40 58 28;
+
+  --rojo400: 224 92 92;
+  --rojo500: 217 79 79;
+  --rojo900: 58 32 32;
+
+  --ambar300: 232 188 120;
+  --ambar400: 224 168 87;
+  --ambar500: 216 159 76;
+  --ambar600: 201 138 61;
+  --ambar700: 168 114 47;
+  --ambar900: 58 45 24;
+
+  --azul400: 91 141 239;
+  --azul500: 91 141 239;
+  --azul900: 30 42 64;
 }
 
 /* Identidad NegocIA: tipografía Inter en toda la app + suavizado y selección de marca. */
@@ -121,5 +124,16 @@ body {
     margin: 0;
     color: #000;
     background: #fff;
+  }
+
+  /* Rollo termico de 80 mm: sin esto el recibo salia al ancho de la ventana y
+     se descuadraba en la impresora. Es el mismo ancho que fija negocia-web. */
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+  #recibo {
+    width: 80mm;
+    padding: 4mm;
   }
 }

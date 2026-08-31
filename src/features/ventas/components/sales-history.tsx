@@ -125,13 +125,13 @@ export function SalesHistory() {
                     <div className="flex justify-end gap-2">
                       <button
                         onClick={() => reimprimir(v)}
-                        className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
+                        className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
                       >
                         Recibo
                       </button>
                       <button
                         onClick={() => setDevolviendo(v)}
-                        className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-amber-300 hover:bg-amber-900/40"
+                        className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-amber-300 hover:bg-amber-900/40"
                       >
                         Devolver
                       </button>

@@ -41,7 +41,7 @@ export function LicenseScreen({ onActivada }: { onActivada: () => void }) {
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
           placeholder="Pega aquí tu código de activación"
-          className="mt-5 w-full rounded-lg bg-gray-800 px-3 py-3 text-center text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+          className="mt-5 w-full rounded-xl bg-gray-800 px-3 py-3 text-center text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
           onKeyDown={(e) => e.key === 'Enter' && codigo.trim() && activar()}
         />
         {error && <p className="mt-2 text-sm text-red-400">{error}</p>}

@@ -59,12 +59,12 @@ export function FirstAdminSetup() {
               onChange={(e) => setNombre(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && nombre.trim() && setPaso('pin')}
               placeholder="Ej: Yojhan Castro"
-              className="rounded-lg bg-gray-800 px-4 py-3 text-white outline-none ring-green-500 focus:ring-2"
+              className="rounded-xl bg-gray-800 px-4 py-3 text-white outline-none ring-green-500 focus:ring-2"
             />
             <button
               disabled={!nombre.trim()}
               onClick={() => setPaso('pin')}
-              className="rounded-lg bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
+              className="rounded-xl bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
             >
               Continuar
             </button>
@@ -81,7 +81,7 @@ export function FirstAdminSetup() {
                 setError(null);
                 setPaso('confirmar');
               }}
-              className="w-full rounded-lg bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
+              className="w-full rounded-xl bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
             >
               Continuar
             </button>
@@ -95,7 +95,7 @@ export function FirstAdminSetup() {
             <button
               disabled={confirmar.length < 4 || guardando}
               onClick={finalizar}
-              className="w-full rounded-lg bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
+              className="w-full rounded-xl bg-green-600 py-3 font-semibold text-ink transition-colors hover:bg-green-500 disabled:opacity-40"
             >
               {guardando ? 'Creando…' : 'Crear administrador'}
             </button>

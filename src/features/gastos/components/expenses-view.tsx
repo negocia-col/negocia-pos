@@ -99,7 +99,7 @@ export function ExpensesView() {
             <button
               key={c}
               onClick={() => setCategoria(c)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
                 categoria === c
                   ? 'bg-green-600 text-ink'
                   : 'bg-gray-800 text-gray-400 hover:text-white'
@@ -114,7 +114,7 @@ export function ExpensesView() {
             value={categoria}
             onChange={(e) => setCategoria(e.target.value)}
             placeholder="Categoría"
-            className="w-40 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="w-40 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <input
             value={monto}
@@ -122,19 +122,19 @@ export function ExpensesView() {
             onKeyDown={(e) => e.key === 'Enter' && guardar()}
             inputMode="numeric"
             placeholder="Monto"
-            className="w-32 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="w-32 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <input
             value={descripcion}
             onChange={(e) => setDescripcion(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && guardar()}
             placeholder="Descripción (opcional)"
-            className="min-w-40 flex-1 rounded-lg bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+            className="min-w-40 flex-1 rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
           />
           <button
             onClick={guardar}
             disabled={guardando}
-            className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
+            className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
           >
             {guardando ? 'Guardando…' : 'Registrar gasto'}
           </button>
@@ -148,7 +148,7 @@ export function ExpensesView() {
           <button
             key={p.valor}
             onClick={() => setPeriodo(p.valor)}
-            className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
+            className={`rounded-xl px-3 py-1.5 text-sm transition-colors ${
               periodo === p.valor ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'
             }`}
           >
@@ -198,7 +198,7 @@ export function ExpensesView() {
                   <td className="px-4 py-3 text-right">
                     <button
                       onClick={() => eliminar(g.id)}
-                      className="rounded-lg bg-gray-800 px-2.5 py-1.5 text-xs text-gray-500 hover:bg-red-900/40 hover:text-red-400"
+                      className="rounded-xl bg-gray-800 px-2.5 py-1.5 text-xs text-gray-500 hover:bg-red-900/40 hover:text-red-400"
                       title="Borrar gasto"
                     >
                       ✕

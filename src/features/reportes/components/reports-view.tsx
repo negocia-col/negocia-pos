@@ -53,7 +53,7 @@ export function ReportsView() {
         <button
           onClick={() => window.print()}
           disabled={!reporte}
-          className="rounded-lg bg-gray-800 px-4 py-2 text-sm text-gray-200 hover:bg-gray-700 disabled:opacity-40"
+          className="rounded-xl bg-gray-800 px-4 py-2 text-sm text-gray-200 hover:bg-gray-700 disabled:opacity-40"
         >
           🖨 Guardar PDF / Imprimir
         </button>
@@ -65,7 +65,7 @@ export function ReportsView() {
           <button
             key={p.id}
             onClick={() => setPeriodo(p.id)}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
+            className={`rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${
               periodo === p.id ? 'bg-green-600 text-ink' : 'bg-gray-800 text-gray-400 hover:text-white'
             }`}
           >

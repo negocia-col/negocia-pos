@@ -93,7 +93,7 @@ export function BusinessView() {
                   value={negocio.nombre}
                   onChange={(e) => set({ nombre: e.target.value })}
                   placeholder="Tienda Doña Marta"
-                  className="w-full rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
                 />
               </Campo>
               <Campo etiqueta="NIT (opcional)">
@@ -101,7 +101,7 @@ export function BusinessView() {
                   value={negocio.nit ?? ''}
                   onChange={(e) => set({ nit: e.target.value })}
                   placeholder="901.234.567-8"
-                  className="w-full rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
                 />
               </Campo>
               <Campo etiqueta="Dirección (opcional)">
@@ -109,7 +109,7 @@ export function BusinessView() {
                   value={negocio.direccion ?? ''}
                   onChange={(e) => set({ direccion: e.target.value })}
                   placeholder="Cra 7 # 12-34, Fusagasugá"
-                  className="w-full rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
                 />
               </Campo>
               <Campo etiqueta="Teléfono (opcional)">
@@ -117,7 +117,7 @@ export function BusinessView() {
                   value={negocio.telefono ?? ''}
                   onChange={(e) => set({ telefono: e.target.value })}
                   placeholder="310 123 4567"
-                  className="w-full rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                  className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
                 />
               </Campo>
             </div>
@@ -144,14 +144,14 @@ export function BusinessView() {
               <div className="flex gap-2">
                 <button
                   onClick={() => fileRef.current?.click()}
-                  className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 hover:bg-gray-700"
+                  className="rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 hover:bg-gray-700"
                 >
                   {negocio.logo ? 'Cambiar…' : 'Subir logo…'}
                 </button>
                 {negocio.logo && (
                   <button
                     onClick={() => set({ logo: null })}
-                    className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-red-400 hover:bg-gray-700"
+                    className="rounded-xl bg-gray-800 px-3 py-2 text-sm text-red-400 hover:bg-gray-700"
                   >
                     Quitar
                   </button>
@@ -184,7 +184,7 @@ export function BusinessView() {
                     placeholder={
                       i === 0 ? negocio.nombre || 'Nombre del negocio' : `Renglón ${i + 1} (arriba)`
                     }
-                    className="w-full rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                    className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
                   />
                 ))}
               </div>
@@ -195,7 +195,7 @@ export function BusinessView() {
                     value={v}
                     onChange={(e) => setRenglon('abajo', i, e.target.value)}
                     placeholder={i === 0 ? '¡Gracias por su compra!' : `Renglón ${i + 1} (abajo)`}
-                    className="w-full rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                    className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
                   />
                 ))}
               </div>
@@ -203,7 +203,7 @@ export function BusinessView() {
             <div className="mt-4 flex items-center gap-3">
               <button
                 onClick={guardar}
-                className="rounded-lg bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500"
+                className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500"
               >
                 Guardar cambios
               </button>
@@ -234,12 +234,12 @@ export function BusinessView() {
                     value={codigo}
                     onChange={(e) => setCodigo(e.target.value)}
                     placeholder="Pega aquí tu código de activación"
-                    className="flex-1 rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                    className="flex-1 rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
                   />
                   <button
                     onClick={activar}
                     disabled={!codigo.trim()}
-                    className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
+                    className="rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
                   >
                     Activar
                   </button>
@@ -259,7 +259,7 @@ export function BusinessView() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
             Vista previa
           </p>
-          <div className="rounded-lg bg-[#fff] px-4 py-4 font-mono text-[11px] text-black">
+          <div className="rounded-xl bg-[#fff] px-4 py-4 font-mono text-[11px] text-black">
             {negocio.logo && (
               <img src={negocio.logo} alt="" className="mx-auto mb-2 max-h-14 object-contain" />
             )}

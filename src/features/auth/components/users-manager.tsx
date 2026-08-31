@@ -28,7 +28,7 @@ export function UsersManager() {
         <h2 className="text-lg font-semibold text-white">Vendedores</h2>
         <button
           onClick={() => setEditando('nuevo')}
-          className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-ink hover:bg-green-500"
+          className="rounded-xl bg-green-600 px-4 py-2 text-sm font-medium text-ink hover:bg-green-500"
         >
           + Nuevo vendedor
         </button>
@@ -51,7 +51,7 @@ export function UsersManager() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setEditando(v)}
-                className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
+                className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700"
               >
                 Editar
               </button>
@@ -59,14 +59,14 @@ export function UsersManager() {
                 <button
                   disabled={v.id === vendedorActivo?.id}
                   onClick={() => desactivarVendedor(v.id).then(recargar)}
-                  className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-700 disabled:opacity-30"
+                  className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-700 disabled:opacity-30"
                 >
                   Desactivar
                 </button>
               ) : (
                 <button
                   onClick={() => reactivarVendedor(v.id).then(recargar)}
-                  className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-green-400 hover:bg-gray-700"
+                  className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-green-400 hover:bg-gray-700"
                 >
                   Reactivar
                 </button>
@@ -136,12 +136,12 @@ function VendedorForm({
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
             placeholder="Nombre"
-            className="rounded-lg bg-gray-800 px-4 py-3 text-white outline-none focus:ring-2 focus:ring-green-500"
+            className="rounded-xl bg-gray-800 px-4 py-3 text-white outline-none focus:ring-2 focus:ring-green-500"
           />
           <select
             value={rol}
             onChange={(e) => setRol(e.target.value as Rol)}
-            className="rounded-lg bg-gray-800 px-4 py-3 text-white outline-none focus:ring-2 focus:ring-green-500"
+            className="rounded-xl bg-gray-800 px-4 py-3 text-white outline-none focus:ring-2 focus:ring-green-500"
           >
             <option value="vendedor">Vendedor</option>
             <option value="admin">Administrador</option>
@@ -151,20 +151,20 @@ function VendedorForm({
             onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
             inputMode="numeric"
             placeholder={esNuevo ? 'PIN (4-6 dígitos)' : 'Nuevo PIN (dejar vacío para no cambiar)'}
-            className="rounded-lg bg-gray-800 px-4 py-3 text-white outline-none focus:ring-2 focus:ring-green-500"
+            className="rounded-xl bg-gray-800 px-4 py-3 text-white outline-none focus:ring-2 focus:ring-green-500"
           />
           {error && <p className="text-sm text-red-400">{error}</p>}
           <div className="mt-2 flex gap-2">
             <button
               onClick={onClose}
-              className="flex-1 rounded-lg bg-gray-800 py-3 text-gray-300 hover:bg-gray-700"
+              className="flex-1 rounded-xl bg-gray-800 py-3 text-gray-300 hover:bg-gray-700"
             >
               Cancelar
             </button>
             <button
               onClick={guardar}
               disabled={guardando}
-              className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
+              className="flex-1 rounded-xl bg-green-600 py-3 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
             >
               {guardando ? 'Guardando…' : 'Guardar'}
             </button>

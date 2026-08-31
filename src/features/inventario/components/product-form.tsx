@@ -168,14 +168,14 @@ export function ProductForm({
           <div className="mt-2 flex gap-2">
             <button
               onClick={onClose}
-              className="flex-1 rounded-lg bg-gray-800 py-3 text-gray-300 hover:bg-gray-700"
+              className="flex-1 rounded-xl bg-gray-800 py-3 text-gray-300 hover:bg-gray-700"
             >
               Cancelar
             </button>
             <button
               onClick={guardar}
               disabled={guardando}
-              className="flex-1 rounded-lg bg-green-600 py-3 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
+              className="flex-1 rounded-xl bg-green-600 py-3 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
             >
               {guardando ? 'Guardando…' : 'Guardar'}
             </button>
@@ -187,7 +187,7 @@ export function ProductForm({
 }
 
 const inputCls =
-  'w-full rounded-lg bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500';
+  'w-full rounded-xl bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500';
 
 function Campo({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -242,7 +242,7 @@ function SelectConAgregar({
           <button
             onClick={confirmar}
             disabled={ocupado}
-            className="rounded-lg bg-green-600 px-4 text-sm font-medium text-ink hover:bg-green-500 disabled:opacity-40"
+            className="rounded-xl bg-green-600 px-4 text-sm font-medium text-ink hover:bg-green-500 disabled:opacity-40"
           >
             Añadir
           </button>
@@ -264,7 +264,7 @@ function SelectConAgregar({
           <button
             type="button"
             onClick={() => setAgregando(true)}
-            className="rounded-lg bg-gray-800 px-3 text-sm text-green-400 hover:bg-gray-700"
+            className="rounded-xl bg-gray-800 px-3 text-sm text-green-400 hover:bg-gray-700"
             title={`Nueva ${label.toLowerCase()}`}
           >
             + Nueva

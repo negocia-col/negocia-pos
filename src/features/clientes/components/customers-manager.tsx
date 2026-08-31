@@ -51,7 +51,7 @@ export function CustomersManager({ onClose }: { onClose: () => void }) {
           <>
             <button
               onClick={() => setEditando('nuevo')}
-              className="mb-4 w-full rounded-lg bg-green-600 py-2.5 text-sm font-medium text-ink hover:bg-green-500"
+              className="mb-4 w-full rounded-xl bg-green-600 py-2.5 text-sm font-medium text-ink hover:bg-green-500"
             >
               + Nuevo cliente
             </button>
@@ -67,13 +67,13 @@ export function CustomersManager({ onClose }: { onClose: () => void }) {
                     <div className="flex gap-2">
                       <button
                         onClick={() => setEditando(c)}
-                        className="rounded-lg bg-gray-700 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-600"
+                        className="rounded-xl bg-gray-700 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-600"
                       >
                         Editar
                       </button>
                       <button
                         onClick={() => borrar(c)}
-                        className="rounded-lg bg-gray-700 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-600"
+                        className="rounded-xl bg-gray-700 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-600"
                       >
                         Borrar
                       </button>
@@ -138,20 +138,20 @@ function ClienteForm({
         onChange={(e) => setNotas(e.target.value)}
         placeholder="Notas (opcional)"
         rows={2}
-        className="rounded-lg bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+        className="rounded-xl bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
       />
       {error && <p className="text-sm text-red-400">{error}</p>}
       <div className="mt-1 flex gap-2">
         <button
           onClick={onCancel}
-          className="flex-1 rounded-lg bg-gray-800 py-2.5 text-gray-300 hover:bg-gray-700"
+          className="flex-1 rounded-xl bg-gray-800 py-2.5 text-gray-300 hover:bg-gray-700"
         >
           Cancelar
         </button>
         <button
           onClick={guardar}
           disabled={guardando}
-          className="flex-1 rounded-lg bg-green-600 py-2.5 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
+          className="flex-1 rounded-xl bg-green-600 py-2.5 font-semibold text-ink hover:bg-green-500 disabled:opacity-40"
         >
           {guardando ? 'Guardando…' : 'Guardar'}
         </button>
@@ -177,7 +177,7 @@ function Input({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      className="rounded-lg bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
+      className="rounded-xl bg-gray-800 px-4 py-2.5 text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500"
     />
   );
 }

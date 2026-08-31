@@ -140,21 +140,21 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
           </span>
           <button
             onClick={() => setTema(alternarTema())}
-            className="rounded-lg bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+            className="rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
             title={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
           >
             {tema === 'claro' ? '🌙' : '☀️'}
           </button>
           <button
             onClick={bloquear}
-            className="rounded-lg bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+            className="rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
             title="Bloquear pantalla"
           >
             🔒 Bloquear
           </button>
           <button
             onClick={cerrarSesion}
-            className="rounded-lg bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+            className="rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
           >
             Salir
           </button>
@@ -193,7 +193,7 @@ function TabBtn({
   return (
     <button
       onClick={onClick}
-      className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors ${
+      className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm transition-colors ${
         activa ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'
       }`}
     >
