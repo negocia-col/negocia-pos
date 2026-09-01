@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   obtenerNegocio,
@@ -53,7 +54,7 @@ export function BusinessView() {
   const guardar = async () => {
     try {
       await guardarNegocio(negocio);
-      setMsg({ texto: '✓ Guardado. Los recibos ya salen con este formato.', error: false });
+      setMsg({ texto: 'Guardado. Los recibos ya salen con este formato.', error: false });
     } catch (e) {
       setMsg({ texto: String(e), error: true });
     }
@@ -67,7 +68,7 @@ export function BusinessView() {
     } else {
       setCodigo('');
       setLicencia(await obtenerEstadoLicencia());
-      setMsgLic({ texto: '✓ Programa activado. ¡Gracias!', error: false });
+      setMsgLic({ texto: 'Programa activado. ¡Gracias!', error: false });
       // Avisar a la App para que el chip "Prueba: N días" del header desaparezca ya.
       window.dispatchEvent(new Event('licencia-activada'));
     }
@@ -220,7 +221,7 @@ export function BusinessView() {
             <h3 className="mb-1 text-sm font-semibold text-gray-200">Licencia del programa</h3>
             {licencia?.tipo === 'activada' ? (
               <p className="text-sm text-green-400">
-                ✓ Activado a nombre de <span className="font-semibold">{licencia.cliente}</span>
+                <Check size={14} className="inline" /> Activado a nombre de <span className="font-semibold">{licencia.cliente}</span>
               </p>
             ) : (
               <>

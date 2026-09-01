@@ -1,3 +1,4 @@
+import { Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '../store/auth-store';
 import { useSegundosBloqueo } from '../lib/use-bloqueo';
@@ -36,7 +37,7 @@ export function LockScreen() {
     <div className="flex h-screen flex-col items-center justify-center gap-8 bg-gray-950 px-6">
       <div className="text-center">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gray-900 text-3xl">
-          🔒
+          <Lock size={30} />
         </div>
         <h1 className="text-xl font-semibold text-white">Pantalla bloqueada</h1>
         <p className="mt-1 text-sm text-gray-500">

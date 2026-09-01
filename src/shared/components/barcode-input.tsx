@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 interface BarcodeInputProps {
@@ -31,7 +32,7 @@ export function BarcodeInput({
   return (
     <div className="relative">
       <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg">
-        🔍
+        <Search size={15} />
       </span>
       <input
         ref={ref}

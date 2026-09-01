@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   listarProductos,
@@ -133,7 +134,7 @@ export function InventoryManager() {
           Todos ({productos.filter((p) => p.activo).length})
         </FiltroChip>
         <FiltroChip activo={soloStockBajo} onClick={() => setSoloStockBajo(true)} alerta={bajoStock > 0}>
-          ⚠ Bajo stock ({bajoStock})
+          <AlertTriangle size={14} className="inline" /> Bajo stock ({bajoStock})
         </FiltroChip>
         <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-gray-400">
           <input
@@ -191,7 +192,7 @@ export function InventoryManager() {
                       }
                     >
                       {p.stock}
-                      {p.bajoStock && <span className="ml-1">⚠</span>}
+                      {p.bajoStock && <AlertTriangle size={13} className="ml-1 inline" />}
                     </span>
                   </td>
                   <td className="px-4 py-3">

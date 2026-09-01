@@ -1,3 +1,4 @@
+import { Check, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { VentaRegistrada } from '../services/sales-repo';
 import { obtenerNegocio, type Negocio } from '@/features/negocio/services/business-repo';
@@ -33,7 +34,9 @@ export function ReceiptModal({ venta, vendedorNombre, clienteNombre, onClose }: 
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
       <div className="w-full max-w-sm rounded-2xl bg-gray-900 p-6">
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-green-400">✓ Venta registrada</h3>
+          <h3 className="flex items-center gap-1.5 text-lg font-semibold text-green-400">
+            <Check size={17} /> Venta registrada
+          </h3>
           <span className="text-sm text-gray-400">{formatoCOP(venta.total)}</span>
         </div>
 
@@ -94,7 +97,7 @@ export function ReceiptModal({ venta, vendedorNombre, clienteNombre, onClose }: 
             onClick={() => window.print()}
             className="flex-1 rounded-xl bg-gray-800 py-3 text-gray-200 hover:bg-gray-700"
           >
-            🖨 Imprimir
+            <Printer size={15} /> Imprimir
           </button>
           <button
             onClick={onClose}

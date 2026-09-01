@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   crearCotizacion,
@@ -242,7 +243,7 @@ export function QuotesView() {
                   <td className="px-4 py-3">
                     {c.convertidaASale ? (
                       <span className="rounded-full bg-green-900/40 px-2.5 py-0.5 text-xs text-green-400">
-                        ✓ vendida
+                        <Check size={12} className="inline" /> vendida
                       </span>
                     ) : (
                       <span className="rounded-full bg-gray-800 px-2.5 py-0.5 text-xs text-gray-400">

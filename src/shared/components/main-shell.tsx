@@ -16,6 +16,11 @@ import { SyncView } from '@/features/sync/components/sync-view';
 import { sincronizar } from '@/features/sync/services/sync-uploader';
 import { BusinessView } from '@/features/negocio/components/business-view';
 import { type EstadoLicencia } from '@/features/licencia/services/license-repo';
+import {
+  ShoppingCart, History, FileText, CreditCard, Receipt, Wallet, Package,
+  AlertTriangle, BarChart3, Activity, Users, Store, HardDrive, RefreshCcw,
+  Moon, Sun, Lock, LogOut, type LucideIcon,
+} from 'lucide-react';
 import { Logo } from '@/shared/components/logo';
 import { alternarTema, temaGuardado, type Tema } from '@/shared/lib/tema';
 
@@ -34,6 +39,30 @@ type Vista =
   | 'negocio'
   | 'respaldo'
   | 'nube';
+
+/**
+ * Las 14 pestanas, con el MISMO icono que negocia-web le da a cada concepto
+ * (ver src/config/business-modules.ts alla): Ventas->ShoppingCart,
+ * Fiados->CreditCard, Gastos->Receipt, Inventario->Package, Mermas->AlertTriangle.
+ * Historial, Caja, Respaldo y Nube no existen en la web; se eligieron por
+ * cercania. Si alla se cambia un icono, cambiarlo aqui tambien.
+ */
+const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean }[] = [
+  { id: 'ventas',       label: 'Ventas',       icon: ShoppingCart },
+  { id: 'historial',    label: 'Historial',    icon: History },
+  { id: 'cotizaciones', label: 'Cotizaciones', icon: FileText },
+  { id: 'fiados',       label: 'Fiados',       icon: CreditCard },
+  { id: 'gastos',       label: 'Gastos',       icon: Receipt },
+  { id: 'caja',         label: 'Caja',         icon: Wallet },
+  { id: 'inventario',   label: 'Inventario',   icon: Package },
+  { id: 'mermas',       label: 'Mermas',       icon: AlertTriangle },
+  { id: 'reportes',     label: 'Reportes',     icon: BarChart3 },
+  { id: 'actividad',    label: 'Actividad',    icon: Activity,   soloAdmin: true },
+  { id: 'vendedores',   label: 'Vendedores',   icon: Users,      soloAdmin: true },
+  { id: 'negocio',      label: 'Negocio',      icon: Store,      soloAdmin: true },
+  { id: 'respaldo',     label: 'Respaldo',     icon: HardDrive,  soloAdmin: true },
+  { id: 'nube',         label: 'Nube',         icon: RefreshCcw, soloAdmin: true },
+];
 
 export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   const vendedor = useAuthStore((s) => s.vendedorActivo);
@@ -68,58 +97,11 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
             </h1>
           </div>
           <nav className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <TabBtn activa={vista === 'ventas'} onClick={() => setVista('ventas')}>
-              Ventas
-            </TabBtn>
-            <TabBtn activa={vista === 'historial'} onClick={() => setVista('historial')}>
-              Historial
-            </TabBtn>
-            <TabBtn activa={vista === 'cotizaciones'} onClick={() => setVista('cotizaciones')}>
-              Cotizaciones
-            </TabBtn>
-            <TabBtn activa={vista === 'fiados'} onClick={() => setVista('fiados')}>
-              Fiados
-            </TabBtn>
-            <TabBtn activa={vista === 'gastos'} onClick={() => setVista('gastos')}>
-              Gastos
-            </TabBtn>
-            <TabBtn activa={vista === 'caja'} onClick={() => setVista('caja')}>
-              Caja
-            </TabBtn>
-            <TabBtn activa={vista === 'inventario'} onClick={() => setVista('inventario')}>
-              Inventario
-            </TabBtn>
-            <TabBtn activa={vista === 'mermas'} onClick={() => setVista('mermas')}>
-              Mermas
-            </TabBtn>
-            <TabBtn activa={vista === 'reportes'} onClick={() => setVista('reportes')}>
-              Reportes
-            </TabBtn>
-            {esAdmin && (
-              <TabBtn activa={vista === 'actividad'} onClick={() => setVista('actividad')}>
-                Actividad
+            {VISTAS.filter((v) => !v.soloAdmin || esAdmin).map(({ id, label, icon: Icon }) => (
+              <TabBtn key={id} activa={vista === id} icon={Icon} onClick={() => setVista(id)}>
+                {label}
               </TabBtn>
-            )}
-            {esAdmin && (
-              <TabBtn activa={vista === 'vendedores'} onClick={() => setVista('vendedores')}>
-                Vendedores
-              </TabBtn>
-            )}
-            {esAdmin && (
-              <TabBtn activa={vista === 'negocio'} onClick={() => setVista('negocio')}>
-                Negocio
-              </TabBtn>
-            )}
-            {esAdmin && (
-              <TabBtn activa={vista === 'respaldo'} onClick={() => setVista('respaldo')}>
-                Respaldo
-              </TabBtn>
-            )}
-            {esAdmin && (
-              <TabBtn activa={vista === 'nube'} onClick={() => setVista('nube')}>
-                Nube
-              </TabBtn>
-            )}
+            ))}
           </nav>
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -140,23 +122,23 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
           </span>
           <button
             onClick={() => setTema(alternarTema())}
-            className="rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+            className="flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
             title={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
           >
-            {tema === 'claro' ? '🌙' : '☀️'}
+            {tema === 'claro' ? <Moon size={15} /> : <Sun size={15} />}
           </button>
           <button
             onClick={bloquear}
-            className="rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+            className="flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
             title="Bloquear pantalla"
           >
-            🔒 Bloquear
+            <Lock size={15} /> Bloquear
           </button>
           <button
             onClick={cerrarSesion}
-            className="rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
+            className="flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-1.5 text-sm text-gray-300 hover:bg-gray-700"
           >
-            Salir
+            <LogOut size={15} /> Salir
           </button>
         </div>
       </header>
@@ -184,19 +166,22 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
 function TabBtn({
   activa,
   onClick,
+  icon: Icon,
   children,
 }: {
   activa: boolean;
   onClick: () => void;
+  icon: LucideIcon;
   children: React.ReactNode;
 }) {
   return (
     <button
       onClick={onClick}
-      className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm transition-colors ${
+      className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm transition-colors ${
         activa ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'
       }`}
     >
+      <Icon size={15} />
       {children}
     </button>
   );

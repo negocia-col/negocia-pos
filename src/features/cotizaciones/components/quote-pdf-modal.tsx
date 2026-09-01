@@ -1,3 +1,4 @@
+import { Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Cotizacion } from '../services/quotes-repo';
 import { obtenerNegocio, type Negocio } from '@/features/negocio/services/business-repo';
@@ -77,7 +78,7 @@ export function QuotePdfModal({ cotizacion, onClose }: QuotePdfModalProps) {
             onClick={() => window.print()}
             className="flex-1 rounded-xl bg-gray-800 py-3 text-gray-200 hover:bg-gray-700"
           >
-            🖨 Guardar PDF / Imprimir
+            <Printer size={15} /> Guardar PDF / Imprimir
           </button>
           <button
             onClick={onClose}

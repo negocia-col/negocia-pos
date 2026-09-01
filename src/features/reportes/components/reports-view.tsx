@@ -1,3 +1,4 @@
+import { Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { generarReporte, type Periodo, type Reporte } from '../services/reports-repo';
 import { obtenerNegocio } from '@/features/negocio/services/business-repo';
@@ -55,7 +56,7 @@ export function ReportsView() {
           disabled={!reporte}
           className="rounded-xl bg-gray-800 px-4 py-2 text-sm text-gray-200 hover:bg-gray-700 disabled:opacity-40"
         >
-          🖨 Guardar PDF / Imprimir
+          <Printer size={15} /> Guardar PDF / Imprimir
         </button>
       </div>
 
