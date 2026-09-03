@@ -85,10 +85,12 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
 
   return (
     <div className="flex h-screen flex-col bg-gray-950 text-white">
-      {/* El nav hace scroll horizontal si no cabe (13 tabs de admin): las acciones
-          de la derecha (tema/bloquear/salir) nunca quedan fuera de la ventana. */}
-      <header className="flex items-center justify-between gap-3 border-b border-gray-800 px-6 py-3">
-        <div className="flex min-w-0 flex-1 items-center gap-6">
+      {/* El nav se envuelve a una segunda línea si no cabe. Antes hacía scroll
+          horizontal con la barra oculta, y al ponerle iconos a las pestañas
+          dejaron de caber las 14: Negocio, Reportes y las demás quedaban fuera
+          de vista sin ninguna pista de que seguían ahí. */}
+      <header className="flex items-start justify-between gap-3 border-b border-gray-800 px-6 py-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
           <div className="flex shrink-0 items-center gap-2">
             <Logo size={22} />
             <h1 className="text-lg font-extrabold tracking-tight text-white">
@@ -96,7 +98,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
               <span className="font-semibold text-gray-400">POS</span>
             </h1>
           </div>
-          <nav className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <nav className="flex flex-wrap gap-1">
             {VISTAS.filter((v) => !v.soloAdmin || esAdmin).map(({ id, label, icon: Icon }) => (
               <TabBtn key={id} activa={vista === id} icon={Icon} onClick={() => setVista(id)}>
                 {label}
