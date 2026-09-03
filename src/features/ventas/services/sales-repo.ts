@@ -17,6 +17,8 @@ export interface NuevaVenta {
   vendedorId: string | null;
   clienteId: string | null;
   metodoPago: MetodoPago;
+  metodoPagoId?: string | null;
+  metodoTipo?: string | null;
   esCredito?: boolean;
   items: ItemCarrito[];
 }
@@ -86,6 +88,8 @@ export async function registrarVenta(data: NuevaVenta): Promise<VentaRegistrada>
       clienteId: data.clienteId,
       total,
       metodoPago: data.metodoPago,
+      metodoPagoId: data.metodoPagoId ?? null,
+      metodoTipo: (data.metodoTipo ?? null) as 'efectivo' | 'transferencia' | 'tarjeta' | 'fiado' | null,
       esCredito: data.esCredito ?? false,
     }),
   ];

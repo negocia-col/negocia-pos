@@ -266,6 +266,12 @@ pub fn run() {
             sql: include_str!("../migrations/0008_negocio_consecutivos.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 9,
+            description: "formas_de_cobro",
+            sql: include_str!("../migrations/0009_formas_de_cobro.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

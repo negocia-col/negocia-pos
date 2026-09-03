@@ -16,12 +16,21 @@ import { formatoCOP } from '@/shared/lib/format';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { ReceiptModal } from './receipt-modal';
 import { CustomersManager } from '@/features/clientes/components/customers-manager';
+import {
+  listarFormasDeCobro,
+  type FormaDeCobro,
+  type TipoPago,
+} from '@/features/negocio/services/payment-methods-repo';
 
-const METODOS: { valor: MetodoPago; etiqueta: string }[] = [
-  { valor: 'efectivo', etiqueta: 'Efectivo' },
-  { valor: 'transferencia', etiqueta: 'Transferencia' },
-  { valor: 'credito', etiqueta: 'Crédito (fiado)' },
-];
+/**
+ * El enum viejo que le corresponde a un tipo. El puente y la historia siguen
+ * leyendo `metodo_pago`, así que se sigue escribiendo mientras exista.
+ */
+function metodoLegacy(tipo: TipoPago): MetodoPago {
+  if (tipo === 'efectivo') return 'efectivo';
+  if (tipo === 'fiado') return 'credito';
+  return 'transferencia';  // transferencia y tarjeta
+}
 
 export function SalesView() {
   const vendedor = useAuthStore((s) => s.vendedorActivo);
@@ -30,12 +39,24 @@ export function SalesView() {
   const [filtro, setFiltro] = useState('');
   const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
   const [clienteId, setClienteId] = useState<string>('');
-  const [metodoPago, setMetodoPago] = useState<MetodoPago>('efectivo');
+  const [formas, setFormas] = useState<FormaDeCobro[]>([]);
+  const [forma, setForma] = useState<FormaDeCobro | null>(null);
+  // Lo que se guarda en la columna de siempre, derivado del tipo de la forma.
+  const metodoPago: MetodoPago = forma ? metodoLegacy(forma.tipo) : 'efectivo';
   const [cobrando, setCobrando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [recibo, setRecibo] = useState<VentaRegistrada | null>(null);
   const [reciboCliente, setReciboCliente] = useState<string | null>(null);
+  // La forma con la que se cobró ESTA venta. Se guarda aparte porque al terminar
+  // el cobro `forma` vuelve a la preferida para la siguiente venta.
+  const [reciboForma, setReciboForma] = useState<FormaDeCobro | null>(null);
   const [gestionarClientes, setGestionarClientes] = useState(false);
+
+  async function recargarFormas() {
+    const lista = await listarFormasDeCobro(true);
+    setFormas(lista);
+    setForma((actual) => actual ?? lista.find((f) => f.predeterminado) ?? lista[0] ?? null);
+  }
 
   async function recargarProductos() {
     setProductos(await listarProductos());
@@ -46,6 +67,7 @@ export function SalesView() {
   useEffect(() => {
     recargarProductos();
     recargarClientes();
+    recargarFormas();
   }, []);
 
   const visibles = useMemo(() => {
@@ -120,15 +142,18 @@ export function SalesView() {
         vendedorId: vendedor?.id ?? null,
         clienteId: clienteId || null,
         metodoPago,
+        metodoPagoId: forma?.id ?? null,
+        metodoTipo: forma?.tipo ?? null,
         esCredito: metodoPago === 'credito',
         items: carrito,
       });
       // Guardamos el nombre antes de limpiar el formulario para que salga en el recibo.
       setReciboCliente(clientes.find((c) => c.id === clienteId)?.nombre ?? null);
       setRecibo(venta);
+      setReciboForma(forma);
       setCarrito([]);
       setClienteId('');
-      setMetodoPago('efectivo');
+      setForma(formas.find((f) => f.predeterminado) ?? formas[0] ?? null);
       await recargarProductos();
     } catch (e) {
       setAviso(String(e));
@@ -222,20 +247,29 @@ export function SalesView() {
           </div>
 
           <div className="mb-3 grid grid-cols-3 gap-2">
-            {METODOS.map((m) => (
+            {formas.map((f) => (
               <button
-                key={m.valor}
-                onClick={() => setMetodoPago(m.valor)}
+                key={f.id}
+                onClick={() => setForma(f)}
+                title={f.referencia ? `${f.nombre} · ${f.referencia}` : f.nombre}
                 className={`rounded-xl px-2 py-2 text-xs font-medium transition-colors ${
-                  metodoPago === m.valor
+                  forma?.id === f.id
                     ? 'bg-green-600 text-ink'
                     : 'bg-gray-800 text-gray-400 hover:text-white'
                 }`}
               >
-                {m.etiqueta}
+                {f.nombre}
               </button>
             ))}
           </div>
+
+          {/* La llave, en grande, para dictársela al cliente sin buscarla en otro lado */}
+          {forma?.referencia && (
+            <div className="mb-3 rounded-xl bg-gray-800 px-3 py-2 text-center">
+              <p className="text-[11px] text-gray-500">{forma.nombre}</p>
+              <p className="font-mono text-lg font-semibold text-green-400">{forma.referencia}</p>
+            </div>
+          )}
 
           <div className="mb-3 flex items-center justify-between">
             <span className="text-sm text-gray-400">Total</span>
@@ -255,6 +289,7 @@ export function SalesView() {
       {recibo && (
         <ReceiptModal
           venta={recibo}
+          forma={reciboForma}
           vendedorNombre={vendedor?.nombre ?? 'NegocIA'}
           clienteNombre={reciboCliente}
           onClose={() => setRecibo(null)}

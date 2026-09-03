@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { PaymentMethodsManager } from './payment-methods-manager';
 import {
   obtenerNegocio,
   guardarNegocio,
@@ -123,6 +124,8 @@ export function BusinessView() {
               </Campo>
             </div>
           </section>
+
+          <PaymentMethodsManager />
 
           {/* Logo */}
           <section className="rounded-2xl bg-gray-900 p-5">

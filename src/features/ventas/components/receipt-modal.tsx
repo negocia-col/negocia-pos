@@ -12,12 +12,14 @@ const METODO_LABEL: Record<string, string> = {
 
 interface ReceiptModalProps {
   venta: VentaRegistrada;
+  /** Forma de cobro usada. Si no llega, cae a la etiqueta del método viejo. */
+  forma?: { nombre: string; referencia: string | null } | null;
   vendedorNombre: string;
   clienteNombre?: string | null;
   onClose: () => void;
 }
 
-export function ReceiptModal({ venta, vendedorNombre, clienteNombre, onClose }: ReceiptModalProps) {
+export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onClose }: ReceiptModalProps) {
   // Formato configurable del recibo (pestaña Negocio): logo + 5 renglones
   // arriba + 3 abajo. Se lee aquí para que TODA impresión salga igual.
   const [negocio, setNegocio] = useState<Negocio | null>(null);
@@ -83,7 +85,8 @@ export function ReceiptModal({ venta, vendedorNombre, clienteNombre, onClose }: 
             <span>TOTAL</span>
             <span>{formatoCOP(venta.total)}</span>
           </div>
-          <p className="mt-1">Pago: {METODO_LABEL[venta.metodoPago] ?? venta.metodoPago}</p>
+          <p className="mt-1">Pago: {forma?.nombre ?? METODO_LABEL[venta.metodoPago] ?? venta.metodoPago}</p>
+          {forma?.referencia && <p className="text-[11px]">{forma.referencia}</p>}
           <div className="my-2 border-t border-dashed border-neutral-400" />
           {despedida.map((linea, i) => (
             <p key={i} className="text-center text-[11px]">

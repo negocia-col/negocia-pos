@@ -64,6 +64,27 @@ export const customers = sqliteTable('customers', {
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
+/**
+ * Las formas de cobro del negocio. Espejo de `payment_methods` en la web.
+ *
+ * El nombre es del dueño ("Nequi de Yojhan"); el TIPO es cerrado y es lo que
+ * suman los reportes, así el POS y la web dan el mismo número por la misma plata.
+ */
+export const paymentMethods = sqliteTable('payment_methods', {
+  id: text('id').primaryKey(),
+  nombre: text('nombre').notNull(),
+  tipo: text('tipo', {
+    enum: ['efectivo', 'transferencia', 'tarjeta', 'fiado'],
+  }).notNull(),
+  /** Llave, número o celular: se le dicta al cliente y sale en el recibo. */
+  referencia: text('referencia'),
+  activo: integer('activo', { mode: 'boolean' }).notNull().default(true),
+  predeterminado: integer('predeterminado', { mode: 'boolean' }).notNull().default(false),
+  orden: integer('orden').notNull().default(0),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+});
+
 export const sales = sqliteTable('sales', {
   id: text('id').primaryKey(),
   // Numeración corrida de facturas de venta (por instalación).
@@ -72,9 +93,16 @@ export const sales = sqliteTable('sales', {
   vendedorId: text('vendedor_id').references(() => users.id),
   clienteId: text('cliente_id').references(() => customers.id),
   total: real('total').notNull(),
+  // El enum de siempre. Se conserva: es la historia y lo que hoy lee el puente.
   metodoPago: text('metodo_pago', {
     enum: ['efectivo', 'transferencia', 'credito'],
   }).notNull(),
+  /** La forma de cobro concreta del catálogo. */
+  metodoPagoId: text('metodo_pago_id').references(() => paymentMethods.id),
+  /** El tipo, copiado del método: es lo que agrupan los reportes. */
+  metodoTipo: text('metodo_tipo', {
+    enum: ['efectivo', 'transferencia', 'tarjeta', 'fiado'],
+  }),
   esCredito: integer('es_credito', { mode: 'boolean' }).notNull().default(false),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
@@ -92,6 +120,10 @@ export const saleItems = sqliteTable('sale_items', {
 export const expenses = sqliteTable('expenses', {
   id: text('id').primaryKey(),
   consecutivo: integer('consecutivo'),
+  metodoPagoId: text('metodo_pago_id').references(() => paymentMethods.id),
+  metodoTipo: text('metodo_tipo', {
+    enum: ['efectivo', 'transferencia', 'tarjeta', 'fiado'],
+  }),
   fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
   categoria: text('categoria').notNull(),
   monto: real('monto').notNull(),
