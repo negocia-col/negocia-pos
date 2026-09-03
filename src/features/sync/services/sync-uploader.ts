@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { fetch } from '@tauri-apps/plugin-http';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import {
+  paymentMethods,
   sales,
   saleItems,
   expenses,
@@ -65,6 +66,9 @@ export async function sincronizar(): Promise<ResultadoSync> {
   const marcar = (lista: string[] | undefined, q: (ids: string[]) => QueryConstruible) => {
     if (lista && lista.length) queries.push(q(lista));
   };
+  marcar(ok.payment_methods, (ids) =>
+    db.update(paymentMethods).set({ synced: true }).where(inArray(paymentMethods.id, ids))
+  );
   marcar(ok.suppliers, (ids) => db.update(suppliers).set({ synced: true }).where(inArray(suppliers.id, ids)));
   marcar(ok.customers, (ids) => db.update(customers).set({ synced: true }).where(inArray(customers.id, ids)));
   marcar(ok.products, (ids) => db.update(products).set({ synced: true }).where(inArray(products.id, ids)));

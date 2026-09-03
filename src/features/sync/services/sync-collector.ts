@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { getDb } from '@/db';
 import {
+  paymentMethods,
   sales,
   saleItems,
   expenses,
@@ -39,6 +40,9 @@ type QuoteRow = Omit<typeof quotes.$inferSelect, 'items'> & {
 export interface Deletion { tabla: string; id: string }
 
 export interface LotePendiente {
+  /** Las formas de cobro que el dueño creó en la caja. Viajan primero: las
+   *  ventas las referencian por id. */
+  paymentMethods: (typeof paymentMethods.$inferSelect)[];
   suppliers: (typeof suppliers.$inferSelect)[];
   customers: (typeof customers.$inferSelect)[];
   products: (typeof products.$inferSelect)[];
@@ -63,11 +67,12 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
   const db = getDb();
   // Catálogos completos (no solo synced=0) para resolver nombres aunque el
   // producto/cliente/vendedor ya se haya subido en una sync anterior.
-  const [su, cu, p, sRaw, siRaw, e, cRaw, cp, todosUsers, todosProductos, todosClientes] =
+  const [su, cu, p, formasDeCobro, sRaw, siRaw, e, cRaw, cp, todosUsers, todosProductos, todosClientes] =
     await Promise.all([
       db.select().from(suppliers).where(eq(suppliers.synced, false)),
       db.select().from(customers).where(eq(customers.synced, false)),
       db.select().from(products).where(eq(products.synced, false)),
+      db.select().from(paymentMethods).where(eq(paymentMethods.synced, false)),
       db.select().from(sales).where(eq(sales.synced, false)),
       db.select().from(saleItems).where(eq(saleItems.synced, false)),
       db.select().from(expenses).where(eq(expenses.synced, false)),
@@ -135,6 +140,7 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
   const deletions: Deletion[] = outboxRaw.map((o) => ({ tabla: o.tabla, id: o.payload }));
 
   const lote: LotePendiente = {
+    paymentMethods: formasDeCobro,
     suppliers: su,
     customers: cu,
     products: p,
@@ -150,6 +156,7 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
     deletions,
   };
   const total =
+    formasDeCobro.length +
     su.length +
     cu.length +
     p.length +
