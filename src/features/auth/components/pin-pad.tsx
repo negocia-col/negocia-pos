@@ -50,7 +50,7 @@ export function PinPad({ pin, onChange, maxLength = 6, error = false }: PinPadPr
             key={t}
             type="button"
             onClick={() => agregar(t)}
-            className="h-16 w-16 rounded-full bg-gray-800 text-2xl font-semibold text-ink transition-colors hover:bg-gray-700 active:bg-green-600"
+            className="h-16 w-16 rounded-full border border-gray-700 bg-gray-800 text-2xl font-semibold text-white transition-colors hover:bg-gray-700 active:bg-green-600 active:text-ink"
           >
             {t}
           </button>
@@ -59,14 +59,14 @@ export function PinPad({ pin, onChange, maxLength = 6, error = false }: PinPadPr
         <button
           type="button"
           onClick={() => agregar('0')}
-          className="h-16 w-16 rounded-full bg-gray-800 text-2xl font-semibold text-ink transition-colors hover:bg-gray-700 active:bg-green-600"
+          className="h-16 w-16 rounded-full border border-gray-700 bg-gray-800 text-2xl font-semibold text-white transition-colors hover:bg-gray-700 active:bg-green-600 active:text-ink"
         >
           0
         </button>
         <button
           type="button"
           onClick={borrar}
-          className="h-16 w-16 rounded-full bg-gray-800 text-xl text-gray-400 transition-colors hover:bg-gray-700"
+          className="h-16 w-16 rounded-full border border-gray-700 bg-gray-800 text-xl text-gray-400 transition-colors hover:bg-gray-700"
           aria-label="Borrar"
         >
           ⌫
