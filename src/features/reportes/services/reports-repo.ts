@@ -1,5 +1,7 @@
 import { getDb } from '@/db';
-import { sales, saleItems, expenses, products, credits, creditPayments, returns } from '@/db/schema';
+import {
+  sales, saleItems, expenses, products, credits, creditPayments, returns, paymentMethods,
+} from '@/db/schema';
 
 /** Periodo del reporte. 'todo' = histórico completo. */
 export type Periodo = 'hoy' | 'semana' | 'mes' | 'todo';
@@ -10,6 +12,11 @@ export interface ReporteVentas {
   efectivo: number;
   transferencia: number;
   credito: number;
+  /**
+   * En qué cuenta cayó cada peso. El total por tipo no basta cuando el negocio
+   * cobra por varios Nequi o varias cuentas: hay que poder cuadrar cada una.
+   */
+  porMetodo: { nombre: string; tipo: string; total: number; numVentas: number }[];
 }
 
 export interface CategoriaGasto {
@@ -83,8 +90,28 @@ function rangoDesde(periodo: Periodo): Date | null {
   return d;
 }
 
-function agregarVentas(rows: { total: number; metodoPago: string }[]): ReporteVentas {
-  const r: ReporteVentas = { total: 0, numVentas: rows.length, efectivo: 0, transferencia: 0, credito: 0 };
+function agregarVentas(
+  rows: { total: number; metodoPago: string; metodoNombre?: string | null; metodoTipo?: string | null }[],
+): ReporteVentas {
+  const r: ReporteVentas = {
+    total: 0, numVentas: rows.length, efectivo: 0, transferencia: 0, credito: 0, porMetodo: [],
+  };
+
+  // Las ventas anteriores al catálogo no tienen forma de cobro: se agrupan por
+  // el nombre del método viejo para que no queden fuera del reporte.
+  const ETIQUETA: Record<string, string> = {
+    efectivo: 'Efectivo', transferencia: 'Transferencia', credito: 'Fiado',
+  };
+  const porNombre = new Map<string, { nombre: string; tipo: string; total: number; numVentas: number }>();
+  for (const v of rows) {
+    const nombre = v.metodoNombre ?? ETIQUETA[v.metodoPago] ?? v.metodoPago;
+    const tipo = v.metodoTipo ?? (v.metodoPago === 'credito' ? 'fiado' : v.metodoPago);
+    const acc = porNombre.get(nombre) ?? { nombre, tipo, total: 0, numVentas: 0 };
+    acc.total += v.total;
+    acc.numVentas += 1;
+    porNombre.set(nombre, acc);
+  }
+  r.porMetodo = [...porNombre.values()].sort((a, b) => b.total - a.total);
   for (const v of rows) {
     r.total += v.total;
     if (v.metodoPago === 'efectivo') r.efectivo += v.total;
@@ -117,7 +144,7 @@ export async function generarReporte(periodo: Periodo): Promise<Reporte> {
   const desde = rangoDesde(periodo);
   const enRango = (f: Date) => desde === null || f >= desde;
 
-  const [ventasTodas, itemsTodos, gastosTodos, prods, creditosTodos, abonosTodos, devolucionesTodas] =
+  const [ventasTodas, itemsTodos, gastosTodos, prods, creditosTodos, abonosTodos, devolucionesTodas, formas] =
     await Promise.all([
       db.select().from(sales),
       db.select().from(saleItems),
@@ -126,9 +153,16 @@ export async function generarReporte(periodo: Periodo): Promise<Reporte> {
       db.select().from(credits),
       db.select().from(creditPayments),
       db.select().from(returns),
+      db.select().from(paymentMethods),
     ]);
 
-  const ventasRows = ventasTodas.filter((v) => enRango(v.fecha));
+  // El nombre de cada forma de cobro, para desglosar el reporte por método y no
+  // solo por tipo: con varios Nequi o varias cuentas hay que poder cuadrar cada una.
+  const nombreForma = new Map(formas.map((f) => [f.id, f.nombre]));
+  const ventasRows = ventasTodas.filter((v) => enRango(v.fecha)).map((v) => ({
+    ...v,
+    metodoNombre: v.metodoPagoId ? nombreForma.get(v.metodoPagoId) ?? null : null,
+  }));
   const gastosRows = gastosTodos.filter((g) => enRango(g.fecha));
   const costo = new Map(prods.map((p) => [p.id, p.costo]));
 

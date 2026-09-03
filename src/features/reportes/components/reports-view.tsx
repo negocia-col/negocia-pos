@@ -21,6 +21,23 @@ const PERIODO_TITULO: Record<Periodo, string> = {
 export function ReportsView() {
   const [periodo, setPeriodo] = useState<Periodo>('hoy');
   const [reporte, setReporte] = useState<Reporte | null>(null);
+
+  /** Las formas de cobro de un tipo, ordenadas por lo que entró en cada una. */
+  const desglose = (tipo: string) =>
+    (reporte?.ventas.porMetodo ?? []).filter((m) => m.tipo === tipo);
+
+  /**
+   * Cuándo vale la pena desglosar un tipo.
+   *
+   * Con varias formas, siempre. Con una sola, solo si tiene nombre propio: si
+   * el dueño cobró todo por "Nequi Yojhan" hay que decirlo, aunque sea la única
+   * forma de transferencia — repetir "Transferencia" debajo de "Transferencia"
+   * es lo único que no aporta.
+   */
+  const vale = (tipo: string, etiqueta: string) => {
+    const ms = desglose(tipo);
+    return ms.length > 1 || (ms.length === 1 && ms[0].nombre !== etiqueta);
+  };
   const [cargando, setCargando] = useState(true);
   const [nombreNegocio, setNombreNegocio] = useState('NegocIA POS');
 
@@ -93,12 +110,29 @@ export function ReportsView() {
             sufijo={`${reporte.ventas.numVentas} venta(s)`}
           />
           <Fila label="Efectivo" valor={formatoCOP(reporte.ventas.efectivo)} />
+          {/* Dentro de efectivo casi nunca hay más de una forma, pero dentro de
+              transferencia sí: cada Nequi y cada cuenta se cuadra por separado. */}
+          {vale('efectivo', 'Efectivo') && <Desglose formas={desglose('efectivo')} />}
+
           <Fila label="Transferencia" valor={formatoCOP(reporte.ventas.transferencia)} />
+          {vale('transferencia', 'Transferencia') && <Desglose formas={desglose('transferencia')} />}
+
+          {desglose('tarjeta').length > 0 && (
+            <>
+              <Fila
+                label="Tarjeta"
+                valor={formatoCOP(desglose('tarjeta').reduce((a, m) => a + m.total, 0))}
+              />
+              {vale('tarjeta', 'Tarjeta') && <Desglose formas={desglose('tarjeta')} />}
+            </>
+          )}
+
           <Fila
             label="Fiado"
             valor={formatoCOP(reporte.ventas.credito)}
             sufijo={reporte.ventas.credito > 0 ? 'pendiente de cobro' : undefined}
           />
+          {vale('fiado', 'Fiado') && <Desglose formas={desglose('fiado')} />}
 
           <Seccion titulo="Ingresos (lo que entró a la caja)" />
           <Fila label="Ventas de contado" valor={formatoCOP(reporte.ingresos.contado)} />
@@ -153,6 +187,23 @@ function Seccion({ titulo }: { titulo: string }) {
   return (
     <div className="mb-1 mt-5 border-b border-neutral-300 pb-1">
       <h3 className="text-xs font-bold uppercase tracking-wide text-neutral-500">{titulo}</h3>
+    </div>
+  );
+}
+
+/** Las formas de cobro de un tipo, indentadas bajo su total. */
+function Desglose({ formas }: { formas: { nombre: string; total: number; numVentas: number }[] }) {
+  return (
+    <div className="mb-1 pl-4">
+      {formas.map((m) => (
+        <div key={m.nombre} className="flex items-baseline justify-between py-0.5 text-xs text-neutral-500">
+          <span className="truncate">{m.nombre}</span>
+          <span className="shrink-0 pl-3 tabular-nums">
+            {formatoCOP(m.total)}
+            <span className="ml-2 text-neutral-400">{m.numVentas}</span>
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
