@@ -11,6 +11,10 @@ export interface ItemCarrito {
   nombre: string;
   cantidad: number;
   precioUnit: number;
+  /** Precio del inventario al agregar. Solo para avisar si el cajero dijo otro. */
+  precioLista?: number;
+  /** El precio vino de la voz o del texto dictado, no del inventario. */
+  precioDicho?: boolean;
 }
 
 export interface NuevaVenta {

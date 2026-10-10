@@ -107,20 +107,35 @@ export function SalesView() {
       if (existente) {
         return prev.map((it) =>
           it.productId === p.id
-            ? { ...it, cantidad: it.cantidad + cantidad, precioUnit: precio ?? it.precioUnit }
+            ? {
+                ...it,
+                cantidad: it.cantidad + cantidad,
+                // Sin precio dicho no se pisa el que ya tenía la línea.
+                ...(precio !== null && { precioUnit: precio, precioDicho: true }),
+                precioLista: p.precio,
+              }
             : it
         );
       }
       return [
         ...prev,
-        { productId: p.id, nombre: p.nombre, cantidad, precioUnit: precio ?? p.precio },
+        {
+          productId: p.id,
+          nombre: p.nombre,
+          cantidad,
+          precioUnit: precio ?? p.precio,
+          precioLista: p.precio,
+          precioDicho: precio !== null,
+        },
       ];
     });
   }
 
   function cambiarPrecio(productId: string, precio: number) {
     setCarrito((prev) =>
-      prev.map((it) => (it.productId === productId ? { ...it, precioUnit: precio } : it))
+      prev.map((it) =>
+        it.productId === productId ? { ...it, precioUnit: precio, precioDicho: false } : it
+      )
     );
   }
 
@@ -232,6 +247,7 @@ export function SalesView() {
                   onMenos={() => cambiarCantidad(it.productId, -1)}
                   onQuitar={() => quitar(it.productId)}
                   onPrecio={(v) => cambiarPrecio(it.productId, v)}
+                  onUsarLista={() => cambiarPrecio(it.productId, it.precioLista ?? it.precioUnit)}
                 />
               ))}
             </div>
@@ -359,12 +375,14 @@ function CartRow({
   onMenos,
   onQuitar,
   onPrecio,
+  onUsarLista,
 }: {
   item: ItemCarrito;
   onMas: () => void;
   onMenos: () => void;
   onQuitar: () => void;
   onPrecio: (precio: number) => void;
+  onUsarLista: () => void;
 }) {
   return (
     <div className="rounded-xl bg-gray-800/60 px-3 py-2.5">
@@ -374,6 +392,19 @@ function CartRow({
           ✕
         </button>
       </div>
+      {item.precioDicho && item.precioLista !== undefined && item.precioLista !== item.precioUnit && (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-700/50 bg-amber-900/20 px-2 py-1.5 text-xs text-amber-300">
+          <span>
+            Dijiste {formatoCOP(item.precioUnit)}, en inventario está a {formatoCOP(item.precioLista)}
+          </span>
+          <button
+            onClick={onUsarLista}
+            className="shrink-0 rounded-md bg-amber-700/40 px-2 py-1 font-medium hover:bg-amber-700/60"
+          >
+            Usar {formatoCOP(item.precioLista)}
+          </button>
+        </div>
+      )}
       <div className="mt-2 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <button
