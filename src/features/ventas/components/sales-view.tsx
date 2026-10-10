@@ -14,6 +14,7 @@ import {
 import { BarcodeInput } from '@/shared/components/barcode-input';
 import { formatoCOP } from '@/shared/lib/format';
 import { useAuthStore } from '@/features/auth/store/auth-store';
+import { VozBar } from '@/features/voz/voz-bar';
 import { ReceiptModal } from './receipt-modal';
 import { CustomersManager } from '@/features/clientes/components/customers-manager';
 import {
@@ -91,9 +92,13 @@ export function SalesView() {
     return p.stock - enCarrito;
   }
 
-  function agregar(p: Producto) {
-    if (disponible(p) <= 0) {
-      setAviso(`"${p.nombre}" no tiene stock disponible.`);
+  function agregar(p: Producto, cantidad = 1, precio: number | null = null) {
+    if (disponible(p) < cantidad) {
+      setAviso(
+        disponible(p) <= 0
+          ? `"${p.nombre}" no tiene stock disponible.`
+          : `De "${p.nombre}" solo quedan ${disponible(p)}.`
+      );
       return;
     }
     setAviso(null);
@@ -101,11 +106,22 @@ export function SalesView() {
       const existente = prev.find((it) => it.productId === p.id);
       if (existente) {
         return prev.map((it) =>
-          it.productId === p.id ? { ...it, cantidad: it.cantidad + 1 } : it
+          it.productId === p.id
+            ? { ...it, cantidad: it.cantidad + cantidad, precioUnit: precio ?? it.precioUnit }
+            : it
         );
       }
-      return [...prev, { productId: p.id, nombre: p.nombre, cantidad: 1, precioUnit: p.precio }];
+      return [
+        ...prev,
+        { productId: p.id, nombre: p.nombre, cantidad, precioUnit: precio ?? p.precio },
+      ];
     });
+  }
+
+  function cambiarPrecio(productId: string, precio: number) {
+    setCarrito((prev) =>
+      prev.map((it) => (it.productId === productId ? { ...it, precioUnit: precio } : it))
+    );
   }
 
   function cambiarCantidad(productId: string, delta: number) {
@@ -166,6 +182,7 @@ export function SalesView() {
     <div className="flex h-full">
       {/* Columna izquierda: buscador + catálogo */}
       <div className="flex flex-1 flex-col overflow-hidden p-6">
+        <VozBar productos={productos} onAgregar={agregar} onAviso={setAviso} />
         <BarcodeInput value={filtro} onChange={setFiltro} onScan={alEscanear} />
 
         {aviso && (
@@ -214,6 +231,7 @@ export function SalesView() {
                   onMas={() => cambiarCantidad(it.productId, 1)}
                   onMenos={() => cambiarCantidad(it.productId, -1)}
                   onQuitar={() => quitar(it.productId)}
+                  onPrecio={(v) => cambiarPrecio(it.productId, v)}
                 />
               ))}
             </div>
@@ -340,11 +358,13 @@ function CartRow({
   onMas,
   onMenos,
   onQuitar,
+  onPrecio,
 }: {
   item: ItemCarrito;
   onMas: () => void;
   onMenos: () => void;
   onQuitar: () => void;
+  onPrecio: (precio: number) => void;
 }) {
   return (
     <div className="rounded-xl bg-gray-800/60 px-3 py-2.5">
@@ -370,9 +390,19 @@ function CartRow({
             +
           </button>
         </div>
-        <span className="text-sm font-semibold text-white">
-          {formatoCOP(item.cantidad * item.precioUnit)}
-        </span>
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min={0}
+            value={item.precioUnit}
+            onChange={(e) => onPrecio(Math.max(0, Number(e.target.value) || 0))}
+            title="Precio por unidad"
+            className="w-20 rounded-lg bg-gray-700 px-2 py-1 text-right text-xs text-white outline-none focus:ring-2 focus:ring-green-500"
+          />
+          <span className="w-20 text-right text-sm font-semibold text-white">
+            {formatoCOP(item.cantidad * item.precioUnit)}
+          </span>
+        </div>
       </div>
     </div>
   );
