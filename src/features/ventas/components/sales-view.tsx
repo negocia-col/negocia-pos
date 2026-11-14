@@ -200,6 +200,8 @@ export function SalesView() {
       setReciboCliente(clientes.find((c) => c.id === clienteId)?.nombre ?? null);
       setRecibo(venta);
       setReciboForma(forma);
+      // El cobro salió bien: cualquier aviso anterior ("necesita un cliente") ya no aplica.
+      setAviso(null);
       // Se guarda antes de limpiar para descontar el stock de lo que se acaba de cobrar.
       const vendido = carrito;
       limpiarVenta();
