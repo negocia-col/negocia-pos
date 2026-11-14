@@ -2,6 +2,7 @@ import { desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { expenses, users } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { nombresPorId } from '@/db/consultas';
 
 /** Categorías de gasto sugeridas para un negocio de barrio. */
 export const CATEGORIAS_GASTO = [
@@ -49,6 +50,9 @@ export async function registrarGasto(
     monto: data.monto,
     descripcion: data.descripcion?.trim() || null,
     vendedorId,
+    // Por ahora todo gasto sale de la caja en efectivo (forma sembrada en la migración 0009).
+    metodoPagoId: 'pm-efectivo',
+    metodoTipo: 'efectivo',
   });
 }
 
@@ -59,8 +63,7 @@ export async function listarGastos(limite = 200): Promise<Gasto[]> {
   if (filas.length === 0) return [];
 
   // El nombre del vendedor se cruza en memoria (el sqlite-proxy colisiona JOINs con columnas repetidas).
-  const us = await db.select().from(users);
-  const nombres = new Map(us.map((u) => [u.id, u.nombre]));
+  const nombres = await nombresPorId(users, filas.map((f) => f.vendedorId));
 
   return filas.map((f) => ({
     id: f.id,

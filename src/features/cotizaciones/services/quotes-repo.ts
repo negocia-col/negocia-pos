@@ -1,8 +1,9 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { quotes } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { registrarVenta } from '@/features/ventas/services/sales-repo';
+import { calcularTotal } from '@/features/ventas/lib/totales';
 import { registrarLapida } from '@/features/sync/services/sync-tombstones';
 
 /** Una línea de la cotización: el precio se "congela" al momento de cotizar. */
@@ -30,10 +31,6 @@ export interface Cotizacion {
   fecha: Date;
   vigencia: Date | null;
   convertidaASale: boolean;
-}
-
-function calcularTotal(items: ItemCotizacion[]): number {
-  return items.reduce((acc, it) => acc + it.cantidad * it.precioUnit, 0);
 }
 
 function parseItems(raw: string): ItemCotizacion[] {
@@ -105,21 +102,32 @@ export async function convertirEnVenta(cotizacionId: string, vendedorId: string 
   const items = parseItems(cot.items);
   if (items.length === 0) throw new Error('La cotización no tiene productos');
 
-  await registrarVenta({
-    vendedorId,
-    clienteId: null,
-    metodoPago: 'efectivo',
-    esCredito: false,
-    items: items.map((it) => ({
-      productId: it.productId,
-      nombre: it.nombre,
-      cantidad: it.cantidad,
-      precioUnit: it.precioUnit,
-    })),
-  });
-
-  // synced=false: el estado cambió → re-subir para que la web la marque aceptada.
-  await db.update(quotes).set({ convertidaASale: true, synced: false }).where(eq(quotes.id, cotizacionId));
+  // La venta y el marcado de la cotización van en UNA transacción: si se corta
+  // a medias no queda cobrada dos veces ni sin marcar.
+  await registrarVenta(
+    {
+      vendedorId,
+      clienteId: null,
+      metodoPago: 'efectivo',
+      // 'pm-efectivo' es el id fijo sembrado en la migración 0009.
+      metodoPagoId: 'pm-efectivo',
+      metodoTipo: 'efectivo',
+      esCredito: false,
+      items: items.map((it) => ({
+        productId: it.productId,
+        nombre: it.nombre,
+        cantidad: it.cantidad,
+        precioUnit: it.precioUnit,
+      })),
+    },
+    [
+      // synced=false: el estado cambió → re-subir para que la web la marque aceptada.
+      db
+        .update(quotes)
+        .set({ convertidaASale: true, synced: false })
+        .where(and(eq(quotes.id, cotizacionId), eq(quotes.convertidaASale, false))),
+    ]
+  );
 }
 
 /** Borra una cotización. No afecta el stock (nunca lo tocó). */

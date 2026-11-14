@@ -117,12 +117,9 @@ export function ReportsView() {
           <Fila label="Transferencia" valor={formatoCOP(reporte.ventas.transferencia)} />
           {vale('transferencia', 'Transferencia') && <Desglose formas={desglose('transferencia')} />}
 
-          {desglose('tarjeta').length > 0 && (
+          {reporte.ventas.tarjeta > 0 && (
             <>
-              <Fila
-                label="Tarjeta"
-                valor={formatoCOP(desglose('tarjeta').reduce((a, m) => a + m.total, 0))}
-              />
+              <Fila label="Tarjeta" valor={formatoCOP(reporte.ventas.tarjeta)} />
               {vale('tarjeta', 'Tarjeta') && <Desglose formas={desglose('tarjeta')} />}
             </>
           )}

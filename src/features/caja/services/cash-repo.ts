@@ -1,12 +1,10 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, gte, inArray } from 'drizzle-orm';
 import { getDb } from '@/db';
+import { nombresPorId, porIds } from '@/db/consultas';
 import { cashBase, cashCounts, sales, saleItems, expenses, creditPayments, returns, users } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
-
-/** ¿La fecha cae en el día de hoy (mismo día calendario local)? */
-function esHoy(f: Date): boolean {
-  return f.toDateString() === new Date().toDateString();
-}
+import { esHoy, inicioDeHoy } from '@/shared/lib/fechas';
+import { calcularEfectivoEsperado } from '../lib/efectivo-esperado';
 
 /** Estado de la base de caja: el valor recurrente y el que aplica hoy. */
 export interface EstadoCaja {
@@ -48,38 +46,62 @@ export async function obtenerEstadoCaja(): Promise<EstadoCaja> {
 export async function resumenCajaHoy(): Promise<ResumenCaja> {
   const db = getDb();
   const estado = await obtenerEstadoCaja();
-  const [ventasTodas, gastosTodos, abonosTodos, devolucionesTodas, itemsTodos] = await Promise.all([
-    db.select().from(sales),
-    db.select().from(expenses),
-    db.select().from(creditPayments),
-    db.select().from(returns),
-    db.select().from(saleItems),
+  const ahora = new Date();
+  const inicio = inicioDeHoy(ahora);
+  // Solo lo de HOY. Las devoluciones de hoy pueden ser de ventas anteriores: de esas
+  // se traen la venta (cómo se pagó) y sus líneas (a qué precio) por id.
+  const [ventasHoy, gastos, abonos, devoluciones] = await Promise.all([
+    db
+      .select({ id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total })
+      .from(sales)
+      .where(gte(sales.fecha, inicio)),
+    db.select({ fecha: expenses.fecha, monto: expenses.monto }).from(expenses).where(gte(expenses.fecha, inicio)),
+    db
+      .select({ fecha: creditPayments.fecha, monto: creditPayments.monto })
+      .from(creditPayments)
+      .where(gte(creditPayments.fecha, inicio)),
+    db
+      .select({
+        saleId: returns.saleId,
+        productId: returns.productId,
+        cantidad: returns.cantidad,
+        fecha: returns.fecha,
+      })
+      .from(returns)
+      .where(gte(returns.fecha, inicio)),
   ]);
-  const ventasEfectivoHoy = ventasTodas
-    .filter((v) => v.metodoPago === 'efectivo' && esHoy(v.fecha))
-    .reduce((a, v) => a + v.total, 0);
-  // Los abonos de fiado se reciben en el mostrador (efectivo): suman al cajón.
-  const abonosEfectivoHoy = abonosTodos
-    .filter((p) => esHoy(p.fecha))
-    .reduce((a, p) => a + p.monto, 0);
-  const gastosHoy = gastosTodos.filter((g) => esHoy(g.fecha)).reduce((a, g) => a + g.monto, 0);
-  // Devoluciones de ventas en EFECTIVO: esa plata se le devuelve al cliente desde
-  // el cajón. Las de fiado bajan el saldo del crédito y las de transferencia no
-  // tocan el efectivo. El monto es el precio de la línea original × cantidad.
-  const metodoPorVenta = new Map(ventasTodas.map((v) => [v.id, v.metodoPago]));
-  const precioVenta = new Map(itemsTodos.map((it) => [`${it.saleId}|${it.productId}`, it.precioUnit]));
-  const devolucionesHoy = devolucionesTodas
-    .filter((d) => esHoy(d.fecha) && metodoPorVenta.get(d.saleId) === 'efectivo')
-    .reduce((a, d) => a + (precioVenta.get(`${d.saleId}|${d.productId}`) ?? 0) * d.cantidad, 0);
-  return {
-    ...estado,
-    ventasEfectivoHoy,
-    abonosEfectivoHoy,
-    gastosHoy,
-    devolucionesHoy,
-    efectivoEsperado:
-      estado.baseHoy + ventasEfectivoHoy + abonosEfectivoHoy - gastosHoy - devolucionesHoy,
-  };
+
+  const idsDevueltos = [...new Set(devoluciones.map((d) => d.saleId))];
+  const yaCargadas = new Set(ventasHoy.map((v) => v.id));
+  const [ventasExtra, lineas] = await Promise.all([
+    porIds(
+      idsDevueltos.filter((id) => !yaCargadas.has(id)),
+      (bloque) =>
+        db
+          .select({ id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total })
+          .from(sales)
+          .where(inArray(sales.id, bloque)),
+    ),
+    porIds(idsDevueltos, (bloque) =>
+      db
+        .select({ saleId: saleItems.saleId, productId: saleItems.productId, precioUnit: saleItems.precioUnit })
+        .from(saleItems)
+        .where(inArray(saleItems.saleId, bloque)),
+    ),
+  ]);
+
+  const totales = calcularEfectivoEsperado({
+    baseHoy: estado.baseHoy,
+    // Las ventas extra (de días anteriores) solo sirven para saber cómo se pagó la devuelta;
+    // el cálculo puro ya descarta lo que no es de hoy.
+    ventas: [...ventasHoy, ...ventasExtra],
+    abonos,
+    gastos,
+    devoluciones,
+    lineas,
+    hoy: ahora,
+  });
+  return { ...estado, ...totales };
 }
 
 /** Programa la base recurrente (se aplica automáticamente cada día). */
@@ -176,8 +198,7 @@ export async function arqueosRecientes(limite = 30): Promise<Arqueo[]> {
   if (filas.length === 0) return [];
 
   // El nombre del vendedor se cruza en memoria (el sqlite-proxy colisiona JOINs con columnas repetidas).
-  const us = await db.select().from(users);
-  const nombres = new Map(us.map((u) => [u.id, u.nombre]));
+  const nombres = await nombresPorId(users, filas.map((f) => f.vendedorId));
 
   return filas.map((f) => ({
     id: f.id,

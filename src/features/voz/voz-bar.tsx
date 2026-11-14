@@ -12,6 +12,9 @@ interface Props {
   onAviso: (mensaje: string) => void;
 }
 
+/** Tope de la grabación: pasado este tiempo se termina sola, como si tocaran parar. */
+const LIMITE_GRABACION_MS = 30_000;
+
 /**
  * "Dictar venta": el micrófono (con internet) o la casilla de texto (sin internet)
  * producen la misma frase, y de ahí sale una línea en el carrito para confirmar.
@@ -23,6 +26,17 @@ export function VozBar({ productos, onAgregar, onAviso }: Props) {
   const [texto, setTexto] = useState('');
   const [duda, setDuda] = useState<{ orden: OrdenDeVoz; opciones: Producto[] } | null>(null);
   const grabacion = useRef<Grabacion | null>(null);
+  const temporizador = useRef<number | null>(null);
+  // El temporizador debe llamar a la versión más reciente de alternarGrabacion
+  // (la que ve grabando=true), no a la del render en que se armó.
+  const alternarRef = useRef<() => void>(() => {});
+
+  function detenerTemporizador() {
+    if (temporizador.current !== null) {
+      window.clearTimeout(temporizador.current);
+      temporizador.current = null;
+    }
+  }
 
   useEffect(() => {
     let vivo = true;
@@ -34,6 +48,7 @@ export function VozBar({ productos, onAgregar, onAviso }: Props) {
       vivo = false;
       window.removeEventListener('online', revisar);
       window.removeEventListener('offline', revisar);
+      detenerTemporizador();
       grabacion.current?.cancelar();
     };
   }, []);
@@ -57,6 +72,7 @@ export function VozBar({ productos, onAgregar, onAviso }: Props) {
 
   async function alternarGrabacion() {
     if (grabando) {
+      detenerTemporizador();
       setGrabando(false);
       setProcesando(true);
       try {
@@ -78,10 +94,16 @@ export function VozBar({ productos, onAgregar, onAviso }: Props) {
     try {
       grabacion.current = await grabar();
       setGrabando(true);
+      detenerTemporizador();
+      temporizador.current = window.setTimeout(() => {
+        temporizador.current = null;
+        if (grabacion.current) void alternarRef.current();
+      }, LIMITE_GRABACION_MS);
     } catch (e) {
       onAviso(e instanceof Error ? e.message : String(e));
     }
   }
+  alternarRef.current = () => void alternarGrabacion();
 
   function enviarTexto() {
     if (texto.trim()) procesar(texto);

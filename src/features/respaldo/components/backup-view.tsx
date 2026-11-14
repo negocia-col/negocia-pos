@@ -70,7 +70,9 @@ export function BackupView() {
         <p className="text-sm font-medium text-white">Crear respaldo</p>
         <p className="mb-3 mt-0.5 text-xs text-gray-500">
           Genera un archivo con todo: productos, ventas, fiados, gastos, caja y vendedores.
-          Guárdalo en una memoria USB y repítelo seguido.
+          Guárdalo en una memoria USB y repítelo seguido. Por seguridad, el respaldo no lleva la
+          conexión con la nube: si restauras en otro equipo, vuelve a conectar la caja en la
+          pestaña Nube.
         </p>
         <button
           onClick={onRespaldar}

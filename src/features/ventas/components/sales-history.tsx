@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   listarVentas,
   detalleVenta,
+  totalVendidoHoy,
   type Venta,
   type MetodoPago,
   type VentaRegistrada,
@@ -11,11 +12,18 @@ import { ReceiptModal } from './receipt-modal';
 import { ReturnModal } from '@/features/devoluciones/components/return-modal';
 import { idsVentasConDevolucion } from '@/features/devoluciones/services/returns-repo';
 
-const METODO_LABEL: Record<string, string> = {
+const TIPO_LABEL: Record<string, string> = {
   efectivo: 'Efectivo',
   transferencia: 'Transferencia',
-  credito: 'Crédito',
+  tarjeta: 'Tarjeta',
+  fiado: 'Fiado',
 };
+
+/** Etiqueta de pago según el tipo (en ventas muy viejas sin tipo, sale del método viejo). */
+function etiquetaPago(v: Venta): string {
+  const tipo = v.metodoTipo ?? (v.metodoPago === 'credito' ? 'fiado' : v.metodoPago);
+  return TIPO_LABEL[tipo] ?? tipo;
+}
 
 export function SalesHistory() {
   const [ventas, setVentas] = useState<Venta[]>([]);
@@ -25,24 +33,19 @@ export function SalesHistory() {
   );
   const [devolviendo, setDevolviendo] = useState<Venta | null>(null);
   const [conDevolucion, setConDevolucion] = useState<Set<string>>(new Set());
+  const [totalDia, setTotalDia] = useState(0);
 
   async function recargar() {
     setCargando(true);
-    const [vs, ids] = await Promise.all([listarVentas(), idsVentasConDevolucion()]);
+    const [vs, ids, hoy] = await Promise.all([listarVentas(), idsVentasConDevolucion(), totalVendidoHoy()]);
     setVentas(vs);
+    setTotalDia(hoy);
     setConDevolucion(ids);
     setCargando(false);
   }
   useEffect(() => {
     recargar();
   }, []);
-
-  const totalDia = useMemo(() => {
-    const hoy = new Date().toDateString();
-    return ventas
-      .filter((v) => v.fecha.toDateString() === hoy)
-      .reduce((acc, v) => acc + v.total, 0);
-  }, [ventas]);
 
   async function reimprimir(v: Venta) {
     const lineas = await detalleVenta(v.id);
@@ -103,12 +106,7 @@ export function SalesHistory() {
                   <td className="px-4 py-3 text-gray-300">{v.vendedorNombre ?? '—'}</td>
                   <td className="px-4 py-3 text-gray-400">{v.clienteNombre ?? '—'}</td>
                   <td className="px-4 py-3">
-                    <span className="text-gray-300">{METODO_LABEL[v.metodoPago] ?? v.metodoPago}</span>
-                    {v.esCredito && (
-                      <span className="ml-2 rounded-full bg-amber-900/40 px-2 py-0.5 text-xs text-amber-400">
-                        fiado
-                      </span>
-                    )}
+                    <span className="text-gray-300">{etiquetaPago(v)}</span>
                     {conDevolucion.has(v.id) && (
                       <span className="ml-2 rounded-full bg-sky-900/40 px-2 py-0.5 text-xs text-sky-400">
                         ↩ devuelto

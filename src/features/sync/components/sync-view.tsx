@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { obtenerVinculo, vincular, desvincular, type Vinculo } from '../services/link-repo';
-import { recolectarPendientes } from '../services/sync-collector';
+import { contarPendientes } from '../services/sync-collector';
 import { sincronizar } from '../services/sync-uploader';
 import { fechaHora } from '@/shared/lib/format';
+import { leerErrorSync, MENSAJE_NO_CONECTADA, type ErrorSync } from '../lib/estado-sync';
 
 /** Pestaña "Nube" (admin): conecta la caja a la empresa y sube los datos para
  *  ver el negocio desde el celular. */
@@ -15,11 +16,14 @@ export function SyncView() {
   const [sincronizando, setSincronizando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [fallaAuto, setFallaAuto] = useState<ErrorSync | null>(null);
 
   async function recargar() {
     const v = await obtenerVinculo();
     setVinculo(v);
-    setPendientes(v ? (await recolectarPendientes()).total : 0);
+    setPendientes(v ? await contarPendientes() : 0);
+    const f = leerErrorSync();
+    setFallaAuto(v && f && f.mensaje !== MENSAJE_NO_CONECTADA ? f : null);
     setCargando(false);
   }
   useEffect(() => {
@@ -142,6 +146,11 @@ export function SyncView() {
         </div>
       )}
 
+      {vinculo && fallaAuto && (
+        <p className="mt-4 text-xs text-amber-400">
+          La última subida automática falló ({fechaHora(new Date(fallaAuto.fecha))}): {fallaAuto.mensaje}
+        </p>
+      )}
       {msg && <p className="mt-4 text-sm text-green-400">{msg}</p>}
       {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
     </div>

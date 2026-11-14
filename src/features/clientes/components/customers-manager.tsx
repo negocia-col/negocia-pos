@@ -21,8 +21,12 @@ export function CustomersManager({ onClose }: { onClose: () => void }) {
 
   async function borrar(c: Cliente) {
     if (!confirm(`¿Borrar el cliente "${c.nombre}"? Sus ventas quedarán sin cliente.`)) return;
-    await borrarCliente(c.id);
-    await recargar();
+    try {
+      await borrarCliente(c.id);
+      await recargar();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    }
   }
 
   return (

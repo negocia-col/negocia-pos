@@ -22,6 +22,15 @@ export function UsersManager() {
     recargar();
   }, []);
 
+  async function desactivar(id: string) {
+    try {
+      await desactivarVendedor(id);
+      await recargar();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   return (
     <div className="mx-auto max-w-2xl p-6">
       <div className="mb-4 flex items-center justify-between">
@@ -58,7 +67,7 @@ export function UsersManager() {
               {v.activo ? (
                 <button
                   disabled={v.id === vendedorActivo?.id}
-                  onClick={() => desactivarVendedor(v.id).then(recargar)}
+                  onClick={() => desactivar(v.id)}
                   className="rounded-xl bg-gray-800 px-3 py-1.5 text-xs text-red-400 hover:bg-gray-700 disabled:opacity-30"
                 >
                   Desactivar

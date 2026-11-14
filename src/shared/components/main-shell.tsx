@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/features/auth/store/auth-store';
+import { useAutoBloqueo } from '@/features/auth/lib/use-auto-bloqueo';
 import { UsersManager } from '@/features/auth/components/users-manager';
 import { InventoryManager } from '@/features/inventario/components/inventory-manager';
 import { SalesView } from '@/features/ventas/components/sales-view';
@@ -71,6 +72,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   const [vista, setVista] = useState<Vista>('ventas');
   const [tema, setTema] = useState<Tema>(temaGuardado);
   const esAdmin = vendedor?.rol === 'admin';
+  useAutoBloqueo();
 
   // Sube lo pendiente a la nube en segundo plano: al abrir y cada 6 horas.
   // Silencioso: si no hay vínculo o no hay internet, no molesta al cajero.

@@ -1,4 +1,7 @@
-use sqlx::{sqlite::SqliteConnectOptions, Connection, SqliteConnection};
+use sqlx::{
+    sqlite::{SqliteConnectOptions, SqliteJournalMode},
+    Connection, SqliteConnection,
+};
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -68,14 +71,72 @@ async fn ejecutar_transaccion(
     aplicar_transaccion(&ruta, &sentencias).await
 }
 
-/// Borra un archivo si existe (VACUUM INTO falla si el destino ya está creado).
+/// Borra un archivo de respaldo si existe (VACUUM INTO falla si el destino ya
+/// está creado). Solo acepta archivos `.db`: el comando no puede usarse para
+/// borrar otros archivos del equipo.
 #[tauri::command]
 fn borrar_archivo(ruta: String) -> Result<(), String> {
     let p = std::path::Path::new(&ruta);
+    let es_db = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("db"))
+        .unwrap_or(false);
+    if !es_db {
+        return Err("Solo se pueden reemplazar archivos de respaldo (.db).".to_string());
+    }
     if p.exists() {
         std::fs::remove_file(p).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Quita de la copia en `ruta` la conexión con la nube (`cloud_link` guarda el
+/// token en texto plano) para que no viaje en un respaldo que sale del equipo.
+/// Abre SOLO ese archivo (sin crearlo), con `secure_delete` para que el token no
+/// quede en páginas libres, y compacta con VACUUM. Separado del comando para
+/// poder probarlo con una base temporal.
+async fn borrar_vinculo_nube(ruta: &std::path::Path) -> Result<(), String> {
+    let opciones = SqliteConnectOptions::new()
+        .filename(ruta)
+        .create_if_missing(false)
+        // La copia de VACUUM INTO no está en WAL: no la convertimos ni dejamos -wal/-shm.
+        .journal_mode(SqliteJournalMode::Delete)
+        .busy_timeout(std::time::Duration::from_secs(5));
+    let mut conn = SqliteConnection::connect_with(&opciones)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query("PRAGMA secure_delete = ON")
+        .execute(&mut conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query("DELETE FROM cloud_link")
+        .execute(&mut conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query("VACUUM")
+        .execute(&mut conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    conn.close().await.map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Deja un respaldo manual sin la conexión con la nube. Solo acepta archivos
+/// `.db` (igual que `borrar_archivo`). NO se usa en los respaldos automáticos,
+/// que se quedan en el equipo.
+#[tauri::command]
+async fn limpiar_respaldo(ruta: String) -> Result<(), String> {
+    let p = std::path::Path::new(&ruta);
+    let es_db = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("db"))
+        .unwrap_or(false);
+    if !es_db {
+        return Err("Solo se pueden limpiar archivos de respaldo (.db).".to_string());
+    }
+    borrar_vinculo_nube(p).await
 }
 
 /// Confirma que el archivo elegido es realmente una base SQLite (empieza con la
@@ -94,20 +155,50 @@ fn es_sqlite_valido(ruta: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Confirma que el archivo es una base de NegocIA: abre la base en SOLO LECTURA
+/// y revisa que existan las tablas `sales` y `users`. Así no se restaura una
+/// base SQLite cualquiera (que tendría la cabecera correcta pero otros datos).
+async fn es_respaldo_negocia(ruta: &std::path::Path) -> Result<(), String> {
+    const MENSAJE: &str = "El archivo elegido no es un respaldo válido de NegocIA.";
+    // immutable: no crea ni exige archivos -wal/-shm al lado del respaldo, así
+    // también se puede leer desde una USB protegida contra escritura.
+    let opciones = SqliteConnectOptions::new()
+        .filename(ruta)
+        .read_only(true)
+        .immutable(true);
+    let mut conn = SqliteConnection::connect_with(&opciones)
+        .await
+        .map_err(|_| MENSAJE.to_string())?;
+    let tablas: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('sales', 'users')",
+    )
+    .fetch_all(&mut conn)
+    .await
+    .map_err(|_| MENSAJE.to_string())?;
+    let _ = conn.close().await;
+    if !(tablas.iter().any(|t| t == "sales") && tablas.iter().any(|t| t == "users")) {
+        return Err(MENSAJE.to_string());
+    }
+    Ok(())
+}
+
 /// Verifica un respaldo sin tocar nada. Si falla, el frontend aborta antes de
 /// cerrar la base, así la app sigue funcionando con los datos intactos.
 #[tauri::command]
-fn verificar_respaldo(origen: String) -> Result<(), String> {
-    es_sqlite_valido(std::path::Path::new(&origen))
+async fn verificar_respaldo(origen: String) -> Result<(), String> {
+    let origen_path = std::path::Path::new(&origen);
+    es_sqlite_valido(origen_path)?;
+    es_respaldo_negocia(origen_path).await
 }
 
 /// Reemplaza la base actual con un archivo de respaldo. Quita WAL/SHM viejos
 /// para que SQLite reconstruya el estado desde el respaldo al reabrir.
 /// Antes de reemplazar, guarda una copia de seguridad de la base actual.
 #[tauri::command]
-fn restaurar_db(app: tauri::AppHandle, origen: String) -> Result<(), String> {
+async fn restaurar_db(app: tauri::AppHandle, origen: String) -> Result<(), String> {
     let origen_path = std::path::Path::new(&origen);
     es_sqlite_valido(origen_path)?;
+    es_respaldo_negocia(origen_path).await?;
     let destino = ruta_db(&app)?;
     let dir = destino
         .parent()
@@ -272,6 +363,18 @@ pub fn run() {
             sql: include_str!("../migrations/0009_formas_de_cobro.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 10,
+            description: "indices",
+            sql: include_str!("../migrations/0010_indices.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 11,
+            description: "costo_venta",
+            sql: include_str!("../migrations/0011_costo_venta.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -284,6 +387,7 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             borrar_archivo,
+            limpiar_respaldo,
             verificar_respaldo,
             restaurar_db,
             reiniciar_app,
@@ -298,7 +402,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{aplicar_transaccion, Sentencia};
+    use super::{aplicar_transaccion, borrar_vinculo_nube, Sentencia};
     use serde_json::json;
     use sqlx::{sqlite::SqliteConnectOptions, Connection, Row, SqliteConnection};
 
@@ -395,5 +499,67 @@ mod tests {
 
         drop(c);
         let _ = std::fs::remove_file(&ruta);
+    }
+
+    /// El respaldo que sale del equipo no debe llevar el token de la nube: la
+    /// limpieza vacía `cloud_link` y el token no queda ni en el archivo.
+    #[tokio::test]
+    async fn limpiar_respaldo_quita_el_token() {
+        let ruta = std::env::temp_dir().join(format!("negocia_limpiar_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&ruta);
+        let token = "TOKEN-SECRETO-DE-PRUEBA-0123456789";
+
+        {
+            let mut c = abrir(&ruta).await;
+            sqlx::query("CREATE TABLE cloud_link(id INTEGER PRIMARY KEY, service_token TEXT NOT NULL)")
+                .execute(&mut c)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO cloud_link(id, service_token) VALUES (1, ?)")
+                .bind(token)
+                .execute(&mut c)
+                .await
+                .unwrap();
+            sqlx::query("CREATE TABLE products(id TEXT PRIMARY KEY)")
+                .execute(&mut c)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO products(id) VALUES ('p1')")
+                .execute(&mut c)
+                .await
+                .unwrap();
+        }
+
+        borrar_vinculo_nube(&ruta).await.unwrap();
+
+        let mut c = abrir(&ruta).await;
+        let vinculos: i64 = sqlx::query("SELECT COUNT(*) AS n FROM cloud_link")
+            .fetch_one(&mut c)
+            .await
+            .unwrap()
+            .get("n");
+        let productos: i64 = sqlx::query("SELECT COUNT(*) AS n FROM products")
+            .fetch_one(&mut c)
+            .await
+            .unwrap()
+            .get("n");
+        drop(c);
+        assert_eq!(vinculos, 0, "cloud_link debe quedar vacía");
+        assert_eq!(productos, 1, "el resto de los datos no se toca");
+        let bytes = std::fs::read(&ruta).unwrap();
+        assert!(
+            !bytes.windows(token.len()).any(|w| w == token.as_bytes()),
+            "el token no debe quedar en el archivo"
+        );
+
+        // Un archivo que no existe no se crea.
+        let falta = std::env::temp_dir().join("negocia_no_existe_limpiar.db");
+        let _ = std::fs::remove_file(&falta);
+        assert!(borrar_vinculo_nube(&falta).await.is_err());
+        assert!(!falta.exists());
+
+        for ext in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{}", ruta.display(), ext));
+        }
     }
 }

@@ -25,6 +25,14 @@ export async function crearRespaldo(): Promise<string | null> {
   // VACUUM INTO falla si el archivo ya existe: lo quitamos antes (el usuario ya confirmó reemplazar).
   await invoke('borrar_archivo', { ruta: destino });
   await respaldarBaseDatos(destino);
+  // El respaldo sale del equipo (USB): se le quita la conexión con la nube
+  // (token en claro). Si no se pudo limpiar, no dejamos un respaldo con el token.
+  try {
+    await invoke('limpiar_respaldo', { ruta: destino });
+  } catch (e) {
+    await invoke('borrar_archivo', { ruta: destino }).catch(() => {});
+    throw e;
+  }
   return destino;
 }
 

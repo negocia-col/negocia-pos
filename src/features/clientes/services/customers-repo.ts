@@ -1,6 +1,6 @@
 import { eq, asc } from 'drizzle-orm';
-import { getDb } from '@/db';
-import { customers, sales } from '@/db/schema';
+import { getDb, ejecutarTransaccion } from '@/db';
+import { customers, sales, credits } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 
 export interface Cliente {
@@ -41,12 +41,30 @@ export async function crearCliente(data: DatosCliente): Promise<Cliente> {
 
 export async function editarCliente(id: string, data: DatosCliente): Promise<void> {
   const db = getDb();
-  await db.update(customers).set(normalizar(data)).where(eq(customers.id, id));
+  // synced=false: la edición debe re-subirse a la nube.
+  await db
+    .update(customers)
+    .set({ ...normalizar(data), synced: false })
+    .where(eq(customers.id, id));
 }
 
-/** Borra el cliente. Las ventas que lo referenciaban quedan sin cliente (cliente_id = null). */
+/**
+ * Borra el cliente. Las ventas que lo referenciaban quedan sin cliente (cliente_id = null).
+ * Si tiene fiados, no se borra: el crédito necesita saber a quién le debe la plata.
+ */
 export async function borrarCliente(id: string): Promise<void> {
   const db = getDb();
-  await db.update(sales).set({ clienteId: null }).where(eq(sales.clienteId, id));
-  await db.delete(customers).where(eq(customers.id, id));
+  const fiados = await db
+    .select({ id: credits.id })
+    .from(credits)
+    .where(eq(credits.clienteId, id))
+    .limit(1);
+  if (fiados.length > 0) {
+    throw new Error('Este cliente tiene fiados registrados y no se puede borrar.');
+  }
+  // Una sola transacción: no puede quedar la venta desvinculada sin que el cliente se borre.
+  await ejecutarTransaccion([
+    db.update(sales).set({ clienteId: null, synced: false }).where(eq(sales.clienteId, id)),
+    db.delete(customers).where(eq(customers.id, id)),
+  ]);
 }

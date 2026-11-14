@@ -113,6 +113,8 @@ export const saleItems = sqliteTable('sale_items', {
   productId: text('product_id').notNull().references(() => products.id),
   cantidad: real('cantidad').notNull(),
   precioUnit: real('precio_unit').notNull(),
+  /** Costo del producto al momento de vender (0011). null en datos muy viejos sin producto. */
+  costoUnit: real('costo_unit'),
   subtotal: real('subtotal').notNull(),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
