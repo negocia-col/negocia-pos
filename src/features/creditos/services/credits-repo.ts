@@ -2,6 +2,8 @@ import { eq, and, asc, desc, inArray, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import { credits, creditPayments, customers, users } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { repartirAbono } from '../lib/reparto-abono';
+import { enBloques, nombresPorId } from '@/db/consultas';
 
 /** Una venta fiada con su saldo pendiente. */
 export interface Credito {
@@ -31,24 +33,6 @@ export interface Abono {
   vendedorNombre: string | null;
 }
 
-/** Crea el crédito al cerrar una venta fiada. Lo invoca registrarVenta. */
-export async function crearCredito(
-  clienteId: string,
-  saleId: string,
-  monto: number
-): Promise<void> {
-  const db = getDb();
-  await db.insert(credits).values({
-    id: newId(),
-    clienteId,
-    saleId,
-    montoTotal: monto,
-    saldo: monto,
-    estado: 'activo',
-    createdAt: new Date(),
-  });
-}
-
 /** Clientes con deuda pendiente (un renglón por cliente), mayor saldo primero. */
 export async function listarDeudores(): Promise<Deudor[]> {
   const db = getDb();
@@ -56,8 +40,15 @@ export async function listarDeudores(): Promise<Deudor[]> {
   const conSaldo = activos.filter((c) => c.saldo > 0);
   if (conSaldo.length === 0) return [];
 
-  const cs = await db.select().from(customers);
-  const clientes = new Map(cs.map((c) => [c.id, c]));
+  // Solo id, nombre y teléfono de los clientes con deuda (no toda la tabla).
+  const clientes = new Map<string, { nombre: string; telefono: string | null }>();
+  for (const bloque of enBloques([...new Set(conSaldo.map((c) => c.clienteId))])) {
+    const cs = await db
+      .select({ id: customers.id, nombre: customers.nombre, telefono: customers.telefono })
+      .from(customers)
+      .where(inArray(customers.id, bloque));
+    for (const c of cs) clientes.set(c.id, { nombre: c.nombre, telefono: c.telefono });
+  }
 
   const acc = new Map<string, Deudor>();
   for (const c of conSaldo) {
@@ -113,8 +104,7 @@ export async function abonosDeCliente(clienteId: string): Promise<Abono[]> {
     .from(creditPayments)
     .where(inArray(creditPayments.creditId, cred.map((c) => c.id)))
     .orderBy(desc(creditPayments.fecha));
-  const us = await db.select().from(users);
-  const nombres = new Map(us.map((u) => [u.id, u.nombre]));
+  const nombres = await nombresPorId(users, pagos.map((p) => p.vendedorId));
 
   return pagos.map((p) => ({
     id: p.id,
@@ -142,22 +132,17 @@ export async function registrarAbono(
     .where(and(eq(credits.clienteId, clienteId), eq(credits.estado, 'activo')))
     .orderBy(asc(credits.createdAt));
 
-  const saldoTotal = activos.reduce((a, c) => a + c.saldo, 0);
-  // Tolerancia mínima (1 centavo) solo para ruido de floats; no permite "regalar" vuelto a la deuda.
-  if (monto > saldoTotal + 0.01) throw new Error('El abono supera la deuda del cliente');
-
   // El reparto FIFO se calcula con los saldos leídos; los cambios (abono + nuevo
   // saldo de cada crédito) se guardan juntos en una transacción atómica.
+  // Tolerancia mínima (1 centavo) solo para ruido de floats; no permite "regalar" vuelto a la deuda.
+  const porciones = repartirAbono(monto, activos);
   const fecha = new Date();
   const queries: QueryConstruible[] = [];
-  let restante = monto;
-  for (const c of activos) {
-    if (restante <= 0) break;
-    const aplicar = Math.min(restante, c.saldo);
+  for (const { creditId, aplicar } of porciones) {
     queries.push(
       db.insert(creditPayments).values({
         id: newId(),
-        creditId: c.id,
+        creditId,
         fecha,
         monto: aplicar,
         vendedorId,
@@ -173,9 +158,8 @@ export async function registrarAbono(
           estado: sql`CASE WHEN ${credits.saldo} - ${aplicar} <= 0.001 THEN 'pagado' ELSE 'activo' END`,
           synced: false,
         })
-        .where(eq(credits.id, c.id))
+        .where(eq(credits.id, creditId))
     );
-    restante -= aplicar;
   }
 
   await ejecutarTransaccion(queries);

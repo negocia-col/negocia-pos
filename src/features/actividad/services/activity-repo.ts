@@ -1,5 +1,7 @@
+import { gte } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { users, sales, creditPayments, expenses, wastage, returns, cashCounts } from '@/db/schema';
+import { inicioDePeriodo } from '@/shared/lib/fechas';
 import type { Periodo } from '@/features/reportes/services/reports-repo';
 
 /** Resumen de lo que hizo cada vendedor/admin en el periodo. */
@@ -20,17 +22,6 @@ export interface ActividadVendedor {
   cierresNum: number;
 }
 
-/** Inicio del periodo (null = histórico). Día/semana/mes según la hora local. */
-function inicioPeriodo(periodo: Periodo): Date | null {
-  const ahora = new Date();
-  if (periodo === 'todo') return null;
-  if (periodo === 'mes') return new Date(ahora.getFullYear(), ahora.getMonth(), 1);
-  const d = new Date(ahora);
-  d.setHours(0, 0, 0, 0);
-  if (periodo === 'semana') d.setDate(d.getDate() - 6); // hoy + 6 atrás = 7 días
-  return d;
-}
-
 /**
  * Consolida la actividad de cada vendedor en el periodo: ventas, abonos cobrados,
  * gastos, devoluciones, mermas y cierres de caja. Da control de quién hace qué
@@ -38,17 +29,24 @@ function inicioPeriodo(periodo: Periodo): Date | null {
  */
 export async function actividadPorVendedor(periodo: Periodo): Promise<ActividadVendedor[]> {
   const db = getDb();
-  const desde = inicioPeriodo(periodo);
-  const enRango = (f: Date) => desde === null || f >= desde;
+  const desde = inicioDePeriodo(periodo);
+  // Con periodo acotado el filtro va en SQL; solo se piden las columnas que se usan.
+  const rango = (col: Parameters<typeof gte>[0]) => (desde ? gte(col, desde) : undefined);
 
   const [us, ventas, abonos, gastos, mermas, devs, cierres] = await Promise.all([
-    db.select().from(users),
-    db.select().from(sales),
-    db.select().from(creditPayments),
-    db.select().from(expenses),
-    db.select().from(wastage),
-    db.select().from(returns),
-    db.select().from(cashCounts),
+    db.select({ id: users.id, nombre: users.nombre, rol: users.rol }).from(users),
+    db.select({ vendedorId: sales.vendedorId, total: sales.total }).from(sales).where(rango(sales.fecha)),
+    db
+      .select({ vendedorId: creditPayments.vendedorId, monto: creditPayments.monto })
+      .from(creditPayments)
+      .where(rango(creditPayments.fecha)),
+    db
+      .select({ vendedorId: expenses.vendedorId, monto: expenses.monto })
+      .from(expenses)
+      .where(rango(expenses.fecha)),
+    db.select({ vendedorId: wastage.vendedorId }).from(wastage).where(rango(wastage.fecha)),
+    db.select({ vendedorId: returns.vendedorId }).from(returns).where(rango(returns.fecha)),
+    db.select({ vendedorId: cashCounts.vendedorId }).from(cashCounts).where(rango(cashCounts.fecha)),
   ]);
 
   const base = new Map<string, ActividadVendedor>();
@@ -69,7 +67,6 @@ export async function actividadPorVendedor(periodo: Periodo): Promise<ActividadV
   const buscar = (id: string | null) => (id ? base.get(id) : undefined);
 
   for (const v of ventas) {
-    if (!enRango(v.fecha)) continue;
     const a = buscar(v.vendedorId);
     if (a) {
       a.ventasNum += 1;
@@ -77,27 +74,22 @@ export async function actividadPorVendedor(periodo: Periodo): Promise<ActividadV
     }
   }
   for (const p of abonos) {
-    if (!enRango(p.fecha)) continue;
     const a = buscar(p.vendedorId);
     if (a) a.abonosMonto += p.monto;
   }
   for (const g of gastos) {
-    if (!enRango(g.fecha)) continue;
     const a = buscar(g.vendedorId);
     if (a) a.gastosMonto += g.monto;
   }
   for (const m of mermas) {
-    if (!enRango(m.fecha)) continue;
     const a = buscar(m.vendedorId);
     if (a) a.mermasNum += 1;
   }
   for (const d of devs) {
-    if (!enRango(d.fecha)) continue;
     const a = buscar(d.vendedorId);
     if (a) a.devolucionesNum += 1;
   }
   for (const c of cierres) {
-    if (!enRango(c.fecha)) continue;
     const a = buscar(c.vendedorId);
     if (a) a.cierresNum += 1;
   }

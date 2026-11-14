@@ -104,12 +104,6 @@ export async function buscarPorCodigoBarras(codigo: string): Promise<Producto | 
   return toProducto(row, cats, provs);
 }
 
-/** Productos activos en o por debajo del stock mínimo (alerta de reposición). */
-export async function listarBajoStock(): Promise<Producto[]> {
-  const activos = await listarProductos(false);
-  return activos.filter((p) => p.bajoStock);
-}
-
 function normalizar(data: DatosProducto) {
   const nombre = data.nombre.trim();
   if (!nombre) throw new Error('El nombre del producto es obligatorio.');
@@ -131,11 +125,30 @@ function normalizar(data: DatosProducto) {
   };
 }
 
+/**
+ * Lanza error si OTRO producto ya tiene ese código de barras.
+ * `excepto` es el id del producto que se está editando (para no chocar consigo mismo).
+ */
+async function validarCodigoBarrasUnico(codigo: string | null, excepto?: string): Promise<void> {
+  if (!codigo) return;
+  const db = getDb();
+  const otros = await db
+    .select({ id: products.id, nombre: products.nombre })
+    .from(products)
+    .where(eq(products.codigoBarras, codigo));
+  const duplicado = otros.find((p) => p.id !== excepto);
+  if (duplicado) {
+    throw new Error(`Ya hay otro producto con ese código de barras: "${duplicado.nombre}".`);
+  }
+}
+
 export async function crearProducto(data: DatosProducto): Promise<void> {
   const db = getDb();
+  const datos = normalizar(data);
+  await validarCodigoBarrasUnico(datos.codigoBarras);
   await db.insert(products).values({
     id: newId(),
-    ...normalizar(data),
+    ...datos,
     activo: true,
     createdAt: new Date(),
   });
@@ -143,37 +156,19 @@ export async function crearProducto(data: DatosProducto): Promise<void> {
 
 export async function editarProducto(id: string, data: DatosProducto): Promise<void> {
   const db = getDb();
+  const datos = normalizar(data);
+  await validarCodigoBarrasUnico(datos.codigoBarras, id);
   // synced=false: cualquier edición debe re-subirse a la nube.
-  await db.update(products).set({ ...normalizar(data), synced: false }).where(eq(products.id, id));
-}
-
-/**
- * Ajusta el stock sumando `delta` (negativo descuenta, positivo repone).
- * Lee el valor actual y escribe el nuevo. App de un solo cajero por instalación:
- * las operaciones son secuenciales, no hay carrera entre usuarios.
- */
-export async function ajustarStock(id: string, delta: number): Promise<void> {
-  const db = getDb();
-  const rows = await db
-    .select({ stock: products.stock })
-    .from(products)
-    .where(eq(products.id, id))
-    .limit(1);
-  const actual = rows[0]?.stock ?? 0;
-  // El stock nunca queda negativo: si una venta intenta descontar más de lo que hay,
-  // se ajusta a 0 (evita inventario fantasma y reportes con números imposibles).
-  const nuevo = actual + delta;
-  // synced=false: el stock cambió → re-subir el producto a la nube.
-  await db.update(products).set({ stock: nuevo < 0 ? 0 : nuevo, synced: false }).where(eq(products.id, id));
+  await db.update(products).set({ ...datos, synced: false }).where(eq(products.id, id));
 }
 
 /** Baja lógica: no se borra para no romper referencias de ventas. */
 export async function desactivarProducto(id: string): Promise<void> {
   const db = getDb();
-  await db.update(products).set({ activo: false }).where(eq(products.id, id));
+  await db.update(products).set({ activo: false, synced: false }).where(eq(products.id, id));
 }
 
 export async function reactivarProducto(id: string): Promise<void> {
   const db = getDb();
-  await db.update(products).set({ activo: true }).where(eq(products.id, id));
+  await db.update(products).set({ activo: true, synced: false }).where(eq(products.id, id));
 }

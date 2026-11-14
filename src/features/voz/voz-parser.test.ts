@@ -1,6 +1,5 @@
-// Se corre con: npx tsx --test src/features/voz/voz-parser.test.ts
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+// Se corre con: npm test
+import { test, expect } from 'vitest';
 import { interpretarOrden, buscarCoincidencias } from './voz-parser';
 import type { Producto } from '@/features/inventario/services/products-repo';
 
@@ -18,11 +17,11 @@ const casos: [string, string, number, number | null][] = [
 for (const [frase, consulta, cantidad, precio] of casos) {
   test(`interpretarOrden: ${frase}`, () => {
     const o = interpretarOrden(frase);
-    assert.deepEqual([o.consulta, o.cantidad, o.precio], [consulta, cantidad, precio]);
+    expect([o.consulta, o.cantidad, o.precio]).toEqual([consulta, cantidad, precio]);
   });
 }
 
 test('buscarCoincidencias: "aguas" encuentra "Agua"', () => {
   const ps = [{ nombre: 'Agua' }, { nombre: 'Jabón Rey' }] as Producto[];
-  assert.deepEqual(buscarCoincidencias('aguas', ps).map((p) => p.nombre), ['Agua']);
+  expect(buscarCoincidencias('aguas', ps).map((p) => p.nombre)).toEqual(['Agua']);
 });

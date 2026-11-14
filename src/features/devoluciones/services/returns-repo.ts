@@ -1,7 +1,11 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
-import { returns, saleItems, products } from '@/db/schema';
+import { returns, saleItems, products, credits } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { nombresPorId } from '@/db/consultas';
+import { subtotalLinea } from '@/features/ventas/lib/totales';
+import { calcularTopes, validarDevolucion } from '../lib/tope-devolucion';
+import { calcularAjusteCredito } from '../lib/ajuste-credito';
 
 /** Una línea de una venta con cuánto se puede aún devolver. */
 export interface LineaDevolvible {
@@ -20,52 +24,34 @@ export interface ItemDevolucion {
   cantidad: number;
 }
 
-/** Un registro de devolución, ya con el nombre del producto, para el historial. */
-export interface Devolucion {
-  id: string;
-  fecha: Date;
-  saleId: string;
-  productoNombre: string;
-  cantidad: number;
-  precioUnit: number;
-  motivo: string | null;
-}
-
 /**
  * Líneas de una venta con el saldo devolvible (lo vendido menos lo ya devuelto).
  * Evita devolver más de lo que se vendió.
  */
 export async function lineasDevolvibles(saleId: string): Promise<LineaDevolvible[]> {
   const db = getDb();
-  const [lineas, devs, prods] = await Promise.all([
+  const [lineas, devs] = await Promise.all([
     db.select().from(saleItems).where(eq(saleItems.saleId, saleId)),
     db.select().from(returns).where(eq(returns.saleId, saleId)),
-    db.select().from(products),
   ]);
-  const nombres = new Map(prods.map((p) => [p.id, p.nombre]));
+  const nombres = await nombresPorId(products, lineas.map((l) => l.productId));
 
-  // Cuánto se ha devuelto ya por producto en esta venta.
-  const devueltoPorProd = new Map<string, number>();
-  for (const d of devs) {
-    devueltoPorProd.set(d.productId, (devueltoPorProd.get(d.productId) ?? 0) + d.cantidad);
-  }
-
-  return lineas.map((l) => {
-    const devueltas = devueltoPorProd.get(l.productId) ?? 0;
-    return {
-      productId: l.productId,
-      nombre: nombres.get(l.productId) ?? 'Producto',
-      vendidas: l.cantidad,
-      devueltas,
-      devolvible: l.cantidad - devueltas,
-      precioUnit: l.precioUnit,
-    };
-  });
+  return calcularTopes(lineas, devs).map((t) => ({
+    productId: t.productId,
+    nombre: nombres.get(t.productId) ?? 'Producto',
+    vendidas: t.vendidas,
+    devueltas: t.devueltas,
+    devolvible: t.devolvible,
+    precioUnit: t.precioUnit,
+  }));
 }
 
 /**
  * Registra una devolución de una venta: guarda cada línea devuelta y repone el stock.
  * El motivo aplica a toda la devolución. No deja devolver más de lo vendido.
+ * Si la venta fue fiada, baja la deuda por el valor devuelto en la misma transacción.
+ * LÍMITE: si lo devuelto supera el saldo (el cliente ya había pagado esa parte),
+ * el excedente no se resta de ningún lado ni se registra como reembolso.
  */
 export async function registrarDevolucion(
   saleId: string,
@@ -73,17 +59,9 @@ export async function registrarDevolucion(
   motivo: string | null,
   vendedorId: string | null = null
 ): Promise<void> {
-  const aDevolver = items.filter((it) => it.cantidad > 0);
-  if (aDevolver.length === 0) throw new Error('Elige al menos un producto a devolver');
-
   // Releemos el saldo devolvible para no pasarnos (otra devolución pudo ocurrir antes).
-  const saldos = new Map((await lineasDevolvibles(saleId)).map((l) => [l.productId, l.devolvible]));
-  for (const it of aDevolver) {
-    const tope = saldos.get(it.productId) ?? 0;
-    if (it.cantidad > tope + 0.001) {
-      throw new Error('No puedes devolver más de lo vendido');
-    }
-  }
+  const devolvibles = await lineasDevolvibles(saleId);
+  const aDevolver = validarDevolucion(devolvibles, items);
 
   const db = getDb();
   const fecha = new Date();
@@ -111,28 +89,30 @@ export async function registrarDevolucion(
     );
   }
 
+  // Venta fiada: lo devuelto baja la deuda (precio de la línea vendida × cantidad).
+  const precios = new Map(devolvibles.map((l) => [l.productId, l.precioUnit]));
+  const valorDevuelto = aDevolver.reduce(
+    (a, it) => a + subtotalLinea({ cantidad: it.cantidad, precioUnit: precios.get(it.productId) ?? 0 }),
+    0
+  );
+  const [credito] = await db.select().from(credits).where(eq(credits.saleId, saleId));
+  const ajuste = calcularAjusteCredito(valorDevuelto, credito ?? null);
+  if (credito && ajuste && ajuste.aplicado > 0) {
+    // Se resta igual de saldo y montoTotal: `montoTotal - saldo` (lo pagado) no cambia.
+    queries.push(
+      db
+        .update(credits)
+        .set({
+          saldo: sql`MAX(0, ${credits.saldo} - ${ajuste.aplicado})`,
+          montoTotal: sql`${credits.montoTotal} - ${ajuste.aplicado}`,
+          estado: sql`CASE WHEN ${credits.saldo} - ${ajuste.aplicado} <= 0.001 THEN 'pagado' ELSE 'activo' END`,
+          synced: false,
+        })
+        .where(eq(credits.id, credito.id))
+    );
+  }
+
   await ejecutarTransaccion(queries);
-}
-
-/** Historial de devoluciones (más recientes primero) con el nombre del producto. */
-export async function listarDevoluciones(limite = 100): Promise<Devolucion[]> {
-  const db = getDb();
-  const filas = await db.select().from(returns).orderBy(desc(returns.fecha)).limit(limite);
-  if (filas.length === 0) return [];
-
-  const prods = await db.select().from(products);
-  const nombres = new Map(prods.map((p) => [p.id, p.nombre]));
-  const precios = new Map(prods.map((p) => [p.id, p.precio]));
-
-  return filas.map((f) => ({
-    id: f.id,
-    fecha: f.fecha,
-    saleId: f.saleId,
-    productoNombre: nombres.get(f.productId) ?? 'Producto',
-    cantidad: f.cantidad,
-    precioUnit: precios.get(f.productId) ?? 0,
-    motivo: f.motivo,
-  }));
 }
 
 /** Ids de ventas que tienen al menos una devolución (para marcarlas en el historial). */

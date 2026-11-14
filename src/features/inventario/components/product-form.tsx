@@ -66,7 +66,7 @@ export function ProductForm({
       else await editarProducto(producto.id, data);
       onSaved();
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
       setGuardando(false);
     }
   }

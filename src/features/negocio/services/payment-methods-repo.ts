@@ -39,7 +39,7 @@ export const ETIQUETA_TIPO: Record<TipoPago, string> = {
 };
 
 export async function listarFormasDeCobro(soloActivas = false): Promise<FormaDeCobro[]> {
-  const db = await getDb();
+  const db = getDb();
   const filas = await db
     .select()
     .from(paymentMethods)
@@ -64,7 +64,7 @@ export async function crearFormaDeCobro(data: {
   referencia?: string | null;
   predeterminado?: boolean;
 }): Promise<string> {
-  const db = await getDb();
+  const db = getDb();
   const nombre = data.nombre.trim();
   if (!nombre) throw new Error('Ponle un nombre a la forma de cobro');
 
@@ -92,7 +92,7 @@ export async function actualizarFormaDeCobro(
   id: string,
   data: { nombre: string; tipo: TipoPago; referencia?: string | null; activo?: boolean; predeterminado?: boolean },
 ): Promise<void> {
-  const db = await getDb();
+  const db = getDb();
   const nombre = data.nombre.trim();
   if (!nombre) throw new Error('Ponle un nombre a la forma de cobro');
 
@@ -120,7 +120,7 @@ export async function actualizarFormaDeCobro(
  * venta. Esa información no se puede perder.
  */
 export async function quitarFormaDeCobro(id: string): Promise<{ desactivada: boolean }> {
-  const db = await getDb();
+  const db = getDb();
 
   const usadaEnVentas = await db.select({ id: sales.id }).from(sales).where(eq(sales.metodoPagoId, id)).limit(1);
   const usadaEnGastos = await db.select({ id: expenses.id }).from(expenses).where(eq(expenses.metodoPagoId, id)).limit(1);
@@ -138,7 +138,7 @@ export async function quitarFormaDeCobro(id: string): Promise<{ desactivada: boo
 }
 
 export async function reordenarFormasDeCobro(idsEnOrden: string[]): Promise<void> {
-  const db = await getDb();
+  const db = getDb();
   for (const [i, id] of idsEnOrden.entries()) {
     await db
       .update(paymentMethods)
@@ -149,7 +149,7 @@ export async function reordenarFormasDeCobro(idsEnOrden: string[]): Promise<void
 
 /** Solo puede haber una preferida: la base tiene un índice único que lo exige. */
 async function quitarPredeterminada(exceptoId?: string) {
-  const db = await getDb();
+  const db = getDb();
   const q = db.update(paymentMethods).set({ predeterminado: false });
   await (exceptoId ? q.where(ne(paymentMethods.id, exceptoId)) : q);
 }

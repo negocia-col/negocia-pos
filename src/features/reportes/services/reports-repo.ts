@@ -1,4 +1,8 @@
+import { eq, gte, inArray, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
+import { porIds } from '@/db/consultas';
+import { inicioDePeriodo } from '@/shared/lib/fechas';
+import { calcularReporte, type FilasReporte } from '../lib/calculo-reporte';
 import {
   sales, saleItems, expenses, products, credits, creditPayments, returns, paymentMethods,
 } from '@/db/schema';
@@ -10,7 +14,9 @@ export interface ReporteVentas {
   total: number;
   numVentas: number;
   efectivo: number;
+  /** Solo transferencias; la tarjeta va aparte. */
   transferencia: number;
+  tarjeta: number;
   credito: number;
   /**
    * En qué cuenta cayó cada peso. El total por tipo no basta cuando el negocio
@@ -51,7 +57,7 @@ export interface ReporteDevoluciones {
 
 /** Dinero que realmente entró a la caja en el periodo (base de caja). */
 export interface ReporteIngresos {
-  /** Ventas pagadas de una vez (efectivo + transferencia). */
+  /** Ventas pagadas de una vez (todo lo que no es fiado). */
   contado: number;
   /** Abonos a fiados recibidos en el periodo. */
   abonos: number;
@@ -79,172 +85,85 @@ export interface Reporte {
   creditos: ReporteCreditos;
 }
 
-/** Fecha de inicio del periodo. Se filtra en memoria (volumen pequeño, 1 tienda offline). */
-function rangoDesde(periodo: Periodo): Date | null {
-  const ahora = new Date();
-  if (periodo === 'todo') return null;
-  if (periodo === 'mes') return new Date(ahora.getFullYear(), ahora.getMonth(), 1);
-  const d = new Date(ahora);
-  d.setHours(0, 0, 0, 0);
-  if (periodo === 'semana') d.setDate(d.getDate() - 6); // hoy + 6 atrás = 7 días
-  return d;
-}
-
-function agregarVentas(
-  rows: { total: number; metodoPago: string; metodoNombre?: string | null; metodoTipo?: string | null }[],
-): ReporteVentas {
-  const r: ReporteVentas = {
-    total: 0, numVentas: rows.length, efectivo: 0, transferencia: 0, credito: 0, porMetodo: [],
-  };
-
-  // Las ventas anteriores al catálogo no tienen forma de cobro: se agrupan por
-  // el nombre del método viejo para que no queden fuera del reporte.
-  const ETIQUETA: Record<string, string> = {
-    efectivo: 'Efectivo', transferencia: 'Transferencia', credito: 'Fiado',
-  };
-  const porNombre = new Map<string, { nombre: string; tipo: string; total: number; numVentas: number }>();
-  for (const v of rows) {
-    const nombre = v.metodoNombre ?? ETIQUETA[v.metodoPago] ?? v.metodoPago;
-    const tipo = v.metodoTipo ?? (v.metodoPago === 'credito' ? 'fiado' : v.metodoPago);
-    const acc = porNombre.get(nombre) ?? { nombre, tipo, total: 0, numVentas: 0 };
-    acc.total += v.total;
-    acc.numVentas += 1;
-    porNombre.set(nombre, acc);
-  }
-  r.porMetodo = [...porNombre.values()].sort((a, b) => b.total - a.total);
-  for (const v of rows) {
-    r.total += v.total;
-    if (v.metodoPago === 'efectivo') r.efectivo += v.total;
-    else if (v.metodoPago === 'transferencia') r.transferencia += v.total;
-    else if (v.metodoPago === 'credito') r.credito += v.total;
-  }
-  return r;
-}
-
-function agregarGastos(rows: { categoria: string; monto: number }[]): ReporteGastos {
-  const porCat = new Map<string, number>();
-  let total = 0;
-  for (const g of rows) {
-    total += g.monto;
-    porCat.set(g.categoria, (porCat.get(g.categoria) ?? 0) + g.monto);
-  }
-  const porCategoria = [...porCat.entries()]
-    .map(([categoria, monto]) => ({ categoria, monto }))
-    .sort((a, b) => b.monto - a.monto);
-  return { total, porCategoria };
-}
-
 /**
  * Arma el reporte del periodo: ventas (con desglose por pago), ganancia bruta,
  * gastos por categoría, utilidad neta y una foto actual de inventario y por cobrar.
  */
 export async function generarReporte(periodo: Periodo): Promise<Reporte> {
-  const db = getDb();
   const hasta = new Date();
-  const desde = rangoDesde(periodo);
-  const enRango = (f: Date) => desde === null || f >= desde;
+  const desde = inicioDePeriodo(periodo);
+  const filas = await cargarFilas(desde);
+  return { periodo, desde, hasta, ...calcularReporte(filas, desde) };
+}
 
-  const [ventasTodas, itemsTodos, gastosTodos, prods, creditosTodos, abonosTodos, devolucionesTodas, formas] =
-    await Promise.all([
-      db.select().from(sales),
-      db.select().from(saleItems),
-      db.select().from(expenses),
-      db.select().from(products),
-      db.select().from(credits),
-      db.select().from(creditPayments),
-      db.select().from(returns),
-      db.select().from(paymentMethods),
+/**
+ * Trae de la base solo lo que el cálculo necesita. Con `desde` (periodo acotado):
+ * lo del rango, más las filas de referencia (líneas, ventas y créditos que citan
+ * los abonos y devoluciones del rango, aunque sean anteriores). Con null: todo.
+ */
+async function cargarFilas(desde: Date | null): Promise<FilasReporte> {
+  const db = getDb();
+  const rango = (col: Parameters<typeof gte>[0]): SQL | undefined => (desde ? gte(col, desde) : undefined);
+
+  const colsVenta = {
+    id: sales.id, fecha: sales.fecha, total: sales.total, metodoPago: sales.metodoPago,
+    metodoPagoId: sales.metodoPagoId, metodoTipo: sales.metodoTipo,
+  };
+  const colsLinea = {
+    saleId: saleItems.saleId, productId: saleItems.productId, cantidad: saleItems.cantidad,
+    precioUnit: saleItems.precioUnit, costoUnit: saleItems.costoUnit,
+  };
+  const colsCredito = {
+    id: credits.id, clienteId: credits.clienteId, saleId: credits.saleId, saldo: credits.saldo, estado: credits.estado,
+  };
+
+  const [ventas, gastos, abonos, devoluciones, productos, formasPago] = await Promise.all([
+    db.select(colsVenta).from(sales).where(rango(sales.fecha)),
+    db.select({ fecha: expenses.fecha, categoria: expenses.categoria, monto: expenses.monto })
+      .from(expenses).where(rango(expenses.fecha)),
+    db.select({ creditId: creditPayments.creditId, fecha: creditPayments.fecha, monto: creditPayments.monto })
+      .from(creditPayments).where(rango(creditPayments.fecha)),
+    db.select({
+      saleId: returns.saleId, productId: returns.productId, cantidad: returns.cantidad, fecha: returns.fecha,
+    }).from(returns).where(rango(returns.fecha)),
+    db.select({
+      id: products.id, costo: products.costo, precio: products.precio, stock: products.stock,
+      stockMin: products.stockMin, activo: products.activo,
+    }).from(products),
+    db.select({ id: paymentMethods.id, nombre: paymentMethods.nombre }).from(paymentMethods),
+  ]);
+
+  if (desde === null) {
+    const [items, creditos] = await Promise.all([
+      db.select(colsLinea).from(saleItems),
+      db.select(colsCredito).from(credits),
     ]);
-
-  // El nombre de cada forma de cobro, para desglosar el reporte por método y no
-  // solo por tipo: con varios Nequi o varias cuentas hay que poder cuadrar cada una.
-  const nombreForma = new Map(formas.map((f) => [f.id, f.nombre]));
-  const ventasRows = ventasTodas.filter((v) => enRango(v.fecha)).map((v) => ({
-    ...v,
-    metodoNombre: v.metodoPagoId ? nombreForma.get(v.metodoPagoId) ?? null : null,
-  }));
-  const gastosRows = gastosTodos.filter((g) => enRango(g.fecha));
-  const costo = new Map(prods.map((p) => [p.id, p.costo]));
-
-  // Margen de cada venta (sobre TODOS los items) para prorratear la ganancia de los abonos.
-  const margenPorVenta = new Map<string, { ganancia: number; total: number }>();
-  for (const it of itemsTodos) {
-    const acc = margenPorVenta.get(it.saleId) ?? { ganancia: 0, total: 0 };
-    acc.ganancia += (it.precioUnit - (costo.get(it.productId) ?? 0)) * it.cantidad;
-    acc.total += it.precioUnit * it.cantidad;
-    margenPorVenta.set(it.saleId, acc);
+    return { ventas, items, gastos, productos, creditos, abonos, devoluciones, formasPago };
   }
 
-  // CONTADO: ventas pagadas de una vez (efectivo/transferencia). El fiado queda pendiente.
-  const esContado = (metodo: string) => metodo === 'efectivo' || metodo === 'transferencia';
-  const ventasContadoRango = ventasRows.filter((v) => esContado(v.metodoPago));
-  const saleIdsContadoRango = new Set(ventasContadoRango.map((v) => v.id));
-  const ingresoContado = ventasContadoRango.reduce((a, v) => a + v.total, 0);
-  const gananciaContado = itemsTodos
-    .filter((it) => saleIdsContadoRango.has(it.saleId))
-    .reduce((a, it) => a + (it.precioUnit - (costo.get(it.productId) ?? 0)) * it.cantidad, 0);
+  // Créditos: todos los activos (por cobrar) + los citados por los abonos del rango.
+  const idsCreditoAbonos = [...new Set(abonos.map((a) => a.creditId))];
+  const [activos, citados, ventasDevueltas] = await Promise.all([
+    db.select(colsCredito).from(credits).where(eq(credits.estado, 'activo')),
+    porIds(idsCreditoAbonos, (b) => db.select(colsCredito).from(credits).where(inArray(credits.id, b))),
+    // Ventas de las devoluciones del rango (para saber cómo se pagaron), aunque sean anteriores.
+    porIds(devoluciones.map((d) => d.saleId), (b) =>
+      db.select(colsVenta).from(sales).where(inArray(sales.id, b))),
+  ]);
+  const creditos = [...new Map([...activos, ...citados].map((c) => [c.id, c])).values()];
 
-  // ABONOS de fiado del periodo: dinero que entra. Su ganancia se prorratea por el margen de la venta.
-  const creditoPorId = new Map(creditosTodos.map((c) => [c.id, c]));
-  const abonosRango = abonosTodos.filter((p) => enRango(p.fecha));
-  let abonosMonto = 0;
-  let gananciaAbonos = 0;
-  for (const p of abonosRango) {
-    abonosMonto += p.monto;
-    const credito = creditoPorId.get(p.creditId);
-    const m = credito?.saleId ? margenPorVenta.get(credito.saleId) : undefined;
-    if (m && m.total > 0) gananciaAbonos += p.monto * (m.ganancia / m.total);
-  }
+  // Las ventas extra solo informan el tipo de cobro; calcularReporte filtra por fecha y no las suma.
+  const idsEnRango = new Set(ventas.map((v) => v.id));
+  const ventasTodas = [...ventas, ...ventasDevueltas.filter((v) => !idsEnRango.has(v.id))];
 
-  // Devoluciones de CONTADO en el periodo: revierten plata y ganancia (las de fiado bajan el saldo).
-  const metodoPorVenta = new Map(ventasTodas.map((v) => [v.id, v.metodoPago]));
-  const precioVenta = new Map(itemsTodos.map((it) => [`${it.saleId}|${it.productId}`, it.precioUnit]));
-  const devolucionesRango = devolucionesTodas.filter(
-    (d) => enRango(d.fecha) && esContado(metodoPorVenta.get(d.saleId) ?? '')
-  );
-  let devueltoMonto = 0;
-  let devueltoGanancia = 0;
-  for (const d of devolucionesRango) {
-    const precio = precioVenta.get(`${d.saleId}|${d.productId}`) ?? 0;
-    devueltoMonto += precio * d.cantidad;
-    devueltoGanancia += (precio - (costo.get(d.productId) ?? 0)) * d.cantidad;
-  }
-  const devoluciones: ReporteDevoluciones = {
-    monto: devueltoMonto,
-    ganancia: devueltoGanancia,
-    numDevoluciones: devolucionesRango.length,
-  };
+  // Líneas: ventas del rango + ventas de los créditos con abono (prorrateo) + ventas devueltas.
+  const idsLineas = [
+    ...ventas.map((v) => v.id),
+    ...citados.map((c) => c.saleId),
+    ...devoluciones.map((d) => d.saleId),
+  ];
+  const items = await porIds(idsLineas, (b) =>
+    db.select(colsLinea).from(saleItems).where(inArray(saleItems.saleId, b)));
 
-  const ingresos: ReporteIngresos = {
-    contado: ingresoContado,
-    abonos: abonosMonto,
-    total: ingresoContado + abonosMonto - devueltoMonto,
-  };
-  const gananciaBruta = gananciaContado + gananciaAbonos - devueltoGanancia;
-
-  const gastos = agregarGastos(gastosRows);
-  const activos = prods.filter((p) => p.activo);
-  const conSaldo = creditosTodos.filter((c) => c.estado === 'activo' && c.saldo > 0);
-
-  return {
-    periodo,
-    desde,
-    hasta,
-    ventas: agregarVentas(ventasRows),
-    ingresos,
-    gananciaBruta,
-    devoluciones,
-    gastos,
-    utilidadNeta: gananciaBruta - gastos.total,
-    inventario: {
-      valorCosto: activos.reduce((a, p) => a + p.stock * p.costo, 0),
-      valorVenta: activos.reduce((a, p) => a + p.stock * p.precio, 0),
-      numProductos: activos.length,
-      bajoStock: activos.filter((p) => p.stock <= p.stockMin).length,
-    },
-    creditos: {
-      porCobrar: conSaldo.reduce((a, c) => a + c.saldo, 0),
-      numDeudores: new Set(conSaldo.map((c) => c.clienteId)).size,
-    },
-  };
+  return { ventas: ventasTodas, items, gastos, productos, creditos, abonos, devoluciones, formasPago };
 }

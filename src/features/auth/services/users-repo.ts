@@ -61,6 +61,25 @@ export async function crearVendedor(data: NuevoVendedor): Promise<Vendedor> {
   return toVendedor(row);
 }
 
+/**
+ * Lanza error si el usuario es el ÚNICO administrador activo:
+ * sin admin nadie puede volver a entrar a configurar el negocio.
+ */
+async function validarNoEsUltimoAdmin(id: string): Promise<void> {
+  const db = getDb();
+  const [actual] = await db
+    .select({ rol: users.rol, activo: users.activo })
+    .from(users)
+    .where(eq(users.id, id))
+    .limit(1);
+  if (!actual || actual.rol !== 'admin' || !actual.activo) return;
+  const admins = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.rol, 'admin'), eq(users.activo, true)));
+  if (admins.length <= 1) throw new Error('Debe quedar al menos un administrador activo.');
+}
+
 export async function editarVendedor(
   id: string,
   data: { nombre?: string; rol?: Rol; pin?: string }
@@ -75,12 +94,14 @@ export async function editarVendedor(
     patch.pinHash = await hashPin(data.pin);
   }
   if (Object.keys(patch).length === 0) return;
+  if (data.rol === 'vendedor') await validarNoEsUltimoAdmin(id);
   await db.update(users).set(patch).where(eq(users.id, id));
 }
 
 /** Baja lógica: no se borra para no romper referencias de ventas/gastos. */
 export async function desactivarVendedor(id: string): Promise<void> {
   const db = getDb();
+  await validarNoEsUltimoAdmin(id);
   await db.update(users).set({ activo: false }).where(eq(users.id, id));
 }
 

@@ -10,6 +10,8 @@ import { cloudLink } from '@/db/schema';
  */
 
 // Dominio de la web NegocIA (producción). En desarrollo: 'http://localhost:3000'.
+// Ojo: en desarrollo, además de cambiar esta URL, hay que volver a permitir
+// http://localhost:3000/* en src-tauri/capabilities/default.json (se quitó para producción).
 export const WEB_BASE_URL = 'https://negocia-col.vercel.app';
 
 export interface Vinculo {
@@ -31,10 +33,6 @@ export async function obtenerVinculo(): Promise<Vinculo | null> {
     vinculadoAt: f.vinculadoAt,
     ultimaSync: f.ultimaSync,
   };
-}
-
-export async function estaVinculado(): Promise<boolean> {
-  return (await obtenerVinculo()) !== null;
 }
 
 /**

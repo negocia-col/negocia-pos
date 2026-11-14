@@ -1,9 +1,8 @@
-import { desc, eq } from 'drizzle-orm';
-import { getDb } from '@/db';
-import { wastage, products, users } from '@/db/schema';
+import { desc, eq, sql } from 'drizzle-orm';
+import { getDb, ejecutarTransaccion } from '@/db';
+import { wastage, products, users, syncOutbox } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
-import { ajustarStock } from '@/features/inventario/services/products-repo';
-import { registrarLapida } from '@/features/sync/services/sync-tombstones';
+import { nombresPorId } from '@/db/consultas';
 
 /** Motivos de merma sugeridos para un negocio de barrio. */
 export const MOTIVOS_MERMA = [
@@ -31,7 +30,7 @@ export interface DatosMerma {
   motivo?: string;
 }
 
-/** Registra una merma: la guarda y descuenta el stock del producto. */
+/** Registra una merma: la guarda y descuenta el stock del producto, en una sola transacción. */
 export async function registrarMerma(
   data: DatosMerma,
   vendedorId: string | null
@@ -39,15 +38,21 @@ export async function registrarMerma(
   if (!data.productId) throw new Error('Elige un producto');
   if (!data.cantidad || data.cantidad <= 0) throw new Error('La cantidad debe ser mayor a cero');
   const db = getDb();
-  await db.insert(wastage).values({
-    id: newId(),
-    productId: data.productId,
-    cantidad: data.cantidad,
-    motivo: data.motivo?.trim() || null,
-    fecha: new Date(),
-    vendedorId,
-  });
-  await ajustarStock(data.productId, -data.cantidad);
+  await ejecutarTransaccion([
+    db.insert(wastage).values({
+      id: newId(),
+      productId: data.productId,
+      cantidad: data.cantidad,
+      motivo: data.motivo?.trim() || null,
+      fecha: new Date(),
+      vendedorId,
+    }),
+    // Resta relativa en SQL: el stock nunca baja de 0. synced=false: re-subir a la nube.
+    db
+      .update(products)
+      .set({ stock: sql`MAX(0, ${products.stock} - ${data.cantidad})`, synced: false })
+      .where(eq(products.id, data.productId)),
+  ]);
 }
 
 /** Historial de mermas (más recientes primero) con nombre de producto y vendedor. */
@@ -56,12 +61,10 @@ export async function listarMermas(limite = 200): Promise<Merma[]> {
   const filas = await db.select().from(wastage).orderBy(desc(wastage.fecha)).limit(limite);
   if (filas.length === 0) return [];
 
-  const [prods, us] = await Promise.all([
-    db.select().from(products),
-    db.select().from(users),
+  const [nombresProd, nombresVend] = await Promise.all([
+    nombresPorId(products, filas.map((f) => f.productId)),
+    nombresPorId(users, filas.map((f) => f.vendedorId)),
   ]);
-  const nombresProd = new Map(prods.map((p) => [p.id, p.nombre]));
-  const nombresVend = new Map(us.map((u) => [u.id, u.nombre]));
 
   return filas.map((f) => ({
     id: f.id,
@@ -79,7 +82,20 @@ export async function borrarMerma(id: string): Promise<void> {
   const rows = await db.select().from(wastage).where(eq(wastage.id, id)).limit(1);
   const merma = rows[0];
   if (!merma) return;
-  await db.delete(wastage).where(eq(wastage.id, id));
-  await ajustarStock(merma.productId, merma.cantidad);
-  await registrarLapida('wastage', id);
+  // Una sola transacción: borrar la merma, devolver el stock y dejar la lápida para la nube.
+  await ejecutarTransaccion([
+    db.delete(wastage).where(eq(wastage.id, id)),
+    db
+      .update(products)
+      .set({ stock: sql`${products.stock} + ${merma.cantidad}`, synced: false })
+      .where(eq(products.id, merma.productId)),
+    db.insert(syncOutbox).values({
+      id: newId(),
+      tabla: 'wastage',
+      operacion: 'delete',
+      payload: id,
+      createdAt: new Date(),
+      sincronizado: false,
+    }),
+  ]);
 }

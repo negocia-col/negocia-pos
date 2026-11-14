@@ -15,8 +15,7 @@
     {
       "identifier": "http:default",
       "allow": [
-        { "url": "https://negocia-col.vercel.app/*" },
-        { "url": "http://localhost:3000/*" }
+        { "url": "https://negocia-col.vercel.app/*" }
       ]
     }
   ]

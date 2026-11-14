@@ -45,6 +45,7 @@ export async function editarProveedor(id: string, data: DatosProveedor): Promise
       telefono: data.telefono?.trim() || null,
       contacto: data.contacto?.trim() || null,
       notas: data.notas?.trim() || null,
+      synced: false,
     })
     .where(eq(suppliers.id, id));
 }
@@ -52,6 +53,9 @@ export async function editarProveedor(id: string, data: DatosProveedor): Promise
 /** Borra el proveedor. Los productos que lo usaban quedan sin proveedor (proveedor_id = null). */
 export async function borrarProveedor(id: string): Promise<void> {
   const db = getDb();
-  await db.update(products).set({ proveedorId: null }).where(eq(products.proveedorId, id));
+  await db
+    .update(products)
+    .set({ proveedorId: null, synced: false })
+    .where(eq(products.proveedorId, id));
   await db.delete(suppliers).where(eq(suppliers.id, id));
 }

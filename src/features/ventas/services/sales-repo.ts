@@ -1,7 +1,9 @@
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import { sales, saleItems, users, customers, products, credits } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { nombresPorId } from '@/db/consultas';
+import { calcularTotal, subtotalLinea } from '../lib/totales';
 
 export type MetodoPago = 'efectivo' | 'transferencia' | 'credito';
 
@@ -48,6 +50,8 @@ export interface Venta {
   clienteNombre: string | null;
   total: number;
   metodoPago: string;
+  /** Tipo de la forma de cobro (null en ventas muy viejas, anteriores al catálogo). */
+  metodoTipo: string | null;
   esCredito: boolean;
   numItems: number;
 }
@@ -59,20 +63,15 @@ export interface LineaVenta {
   subtotal: number;
 }
 
-/** Redondea a pesos enteros: evita totales con decimales fantasma por floats. */
-function redondear(n: number): number {
-  return Math.round(n);
-}
-
-function calcularTotal(items: ItemCarrito[]): number {
-  return redondear(items.reduce((acc, it) => acc + redondear(it.cantidad * it.precioUnit), 0));
-}
-
 /**
  * Registra una venta: inserta la venta, sus líneas y descuenta el stock de cada producto.
  * Devuelve los datos para el recibo. Un solo cajero por instalación → operaciones secuenciales.
  */
-export async function registrarVenta(data: NuevaVenta): Promise<VentaRegistrada> {
+export async function registrarVenta(
+  data: NuevaVenta,
+  /** Queries extra que se aplican dentro de la MISMA transacción (p. ej. marcar una cotización). */
+  extras: QueryConstruible[] = []
+): Promise<VentaRegistrada> {
   if (data.items.length === 0) throw new Error('La venta no tiene productos');
   const db = getDb();
   const fecha = new Date();
@@ -106,7 +105,9 @@ export async function registrarVenta(data: NuevaVenta): Promise<VentaRegistrada>
         productId: it.productId,
         cantidad: it.cantidad,
         precioUnit: it.precioUnit,
-        subtotal: redondear(it.cantidad * it.precioUnit),
+        // Costo de hoy congelado en la línea: la ganancia histórica no cambia si el costo sube.
+        costoUnit: sql`(SELECT costo FROM products WHERE id = ${it.productId})`,
+        subtotal: subtotalLinea(it),
       })
     );
     // Descuento relativo en SQL (no leer-luego-escribir): el stock nunca baja de 0.
@@ -134,6 +135,8 @@ export async function registrarVenta(data: NuevaVenta): Promise<VentaRegistrada>
     );
   }
 
+  queries.push(...extras);
+
   await ejecutarTransaccion(queries);
 
   // El número quedó asignado dentro de la transacción: se lee para el recibo.
@@ -158,17 +161,15 @@ export async function listarVentas(limite = 100): Promise<Venta[]> {
   const filas = await db.select().from(sales).orderBy(desc(sales.fecha)).limit(limite);
   if (filas.length === 0) return [];
 
-  const [us, cs, items] = await Promise.all([
-    db.select().from(users),
-    db.select().from(customers),
+  const [vendedores, clientes, items] = await Promise.all([
+    nombresPorId(users, filas.map((f) => f.vendedorId)),
+    nombresPorId(customers, filas.map((f) => f.clienteId)),
     db
       .select({ saleId: saleItems.saleId })
       .from(saleItems)
       .where(inArray(saleItems.saleId, filas.map((f) => f.id))),
   ]);
 
-  const vendedores = new Map(us.map((u) => [u.id, u.nombre]));
-  const clientes = new Map(cs.map((c) => [c.id, c.nombre]));
   const conteo = new Map<string, number>();
   for (const it of items) conteo.set(it.saleId, (conteo.get(it.saleId) ?? 0) + 1);
 
@@ -182,9 +183,22 @@ export async function listarVentas(limite = 100): Promise<Venta[]> {
     clienteNombre: f.clienteId ? clientes.get(f.clienteId) ?? null : null,
     total: f.total,
     metodoPago: f.metodoPago,
+    metodoTipo: f.metodoTipo,
     esCredito: f.esCredito,
     numItems: conteo.get(f.id) ?? 0,
   }));
+}
+
+/** Total vendido desde las 00:00 (hora local) de hoy, sobre TODAS las ventas del día. */
+export async function totalVendidoHoy(): Promise<number> {
+  const db = getDb();
+  const inicioDeHoy = new Date();
+  inicioDeHoy.setHours(0, 0, 0, 0);
+  const [fila] = await db
+    .select({ total: sql<number>`COALESCE(SUM(${sales.total}), 0)` })
+    .from(sales)
+    .where(gte(sales.fecha, inicioDeHoy));
+  return Number(fila?.total ?? 0);
 }
 
 /** Líneas de una venta con el nombre del producto, para reimprimir el recibo. */
@@ -192,8 +206,7 @@ export async function detalleVenta(saleId: string): Promise<LineaVenta[]> {
   const db = getDb();
   const lineas = await db.select().from(saleItems).where(eq(saleItems.saleId, saleId));
   if (lineas.length === 0) return [];
-  const prods = await db.select().from(products);
-  const nombres = new Map(prods.map((p) => [p.id, p.nombre]));
+  const nombres = await nombresPorId(products, lineas.map((l) => l.productId));
   return lineas.map((l) => ({
     nombre: nombres.get(l.productId) ?? 'Producto',
     cantidad: l.cantidad,

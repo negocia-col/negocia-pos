@@ -14,6 +14,7 @@ import {
 import { BarcodeInput } from '@/shared/components/barcode-input';
 import { formatoCOP } from '@/shared/lib/format';
 import { useAuthStore } from '@/features/auth/store/auth-store';
+import { useCartStore } from '../store/cart-store';
 import { VozBar } from '@/features/voz/voz-bar';
 import { ReceiptModal } from './receipt-modal';
 import { CustomersManager } from '@/features/clientes/components/customers-manager';
@@ -33,15 +34,26 @@ function metodoLegacy(tipo: TipoPago): MetodoPago {
   return 'transferencia';  // transferencia y tarjeta
 }
 
+/** Tope de tarjetas en pantalla: con muchos productos, dibujarlas todas trababa la caja. */
+const MAX_TARJETAS = 60;
+
 export function SalesView() {
   const vendedor = useAuthStore((s) => s.vendedorActivo);
   const [productos, setProductos] = useState<Producto[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [filtro, setFiltro] = useState('');
-  const [carrito, setCarrito] = useState<ItemCarrito[]>([]);
-  const [clienteId, setClienteId] = useState<string>('');
+  const carrito = useCartStore((s) => s.carrito);
+  const setCarrito = useCartStore((s) => s.setCarrito);
+  const clienteId = useCartStore((s) => s.clienteId);
+  const setClienteId = useCartStore((s) => s.setClienteId);
+  const formaId = useCartStore((s) => s.formaId);
+  const setFormaId = useCartStore((s) => s.setFormaId);
+  const limpiarVenta = useCartStore((s) => s.limpiar);
   const [formas, setFormas] = useState<FormaDeCobro[]>([]);
-  const [forma, setForma] = useState<FormaDeCobro | null>(null);
+  // La forma activa: la elegida si sigue en la lista; si no, la predeterminada; si no, la primera.
+  const forma: FormaDeCobro | null =
+    formas.find((f) => f.id === formaId) ?? formas.find((f) => f.predeterminado) ?? formas[0] ?? null;
+  const setForma = (f: FormaDeCobro) => setFormaId(f.id);
   // Lo que se guarda en la columna de siempre, derivado del tipo de la forma.
   const metodoPago: MetodoPago = forma ? metodoLegacy(forma.tipo) : 'efectivo';
   const [cobrando, setCobrando] = useState(false);
@@ -54,9 +66,7 @@ export function SalesView() {
   const [gestionarClientes, setGestionarClientes] = useState(false);
 
   async function recargarFormas() {
-    const lista = await listarFormasDeCobro(true);
-    setFormas(lista);
-    setForma((actual) => actual ?? lista.find((f) => f.predeterminado) ?? lista[0] ?? null);
+    setFormas(await listarFormasDeCobro(true));
   }
 
   async function recargarProductos() {
@@ -140,6 +150,14 @@ export function SalesView() {
   }
 
   function cambiarCantidad(productId: string, delta: number) {
+    if (delta > 0) {
+      const p = productos.find((x) => x.id === productId);
+      const actual = carrito.find((it) => it.productId === productId)?.cantidad ?? 0;
+      if (p && actual + delta > p.stock) {
+        setAviso(`De "${p.nombre}" solo quedan ${p.stock}.`);
+        return;
+      }
+    }
     setCarrito((prev) =>
       prev
         .map((it) => (it.productId === productId ? { ...it, cantidad: it.cantidad + delta } : it))
@@ -182,10 +200,18 @@ export function SalesView() {
       setReciboCliente(clientes.find((c) => c.id === clienteId)?.nombre ?? null);
       setRecibo(venta);
       setReciboForma(forma);
-      setCarrito([]);
-      setClienteId('');
-      setForma(formas.find((f) => f.predeterminado) ?? formas[0] ?? null);
-      await recargarProductos();
+      // Se guarda antes de limpiar para descontar el stock de lo que se acaba de cobrar.
+      const vendido = carrito;
+      limpiarVenta();
+      // Descuenta solo lo vendido en memoria, sin recargar todo el catálogo.
+      setProductos((prev) =>
+        prev.map((p) => {
+          const item = vendido.find((it) => it.productId === p.id);
+          if (!item) return p;
+          const stock = Math.max(0, p.stock - item.cantidad);
+          return { ...p, stock, bajoStock: stock <= p.stockMin };
+        })
+      );
     } catch (e) {
       setAviso(String(e));
     } finally {
@@ -214,9 +240,16 @@ export function SalesView() {
                 : 'Ningún producto coincide con la búsqueda.'}
             </p>
           ) : (
-            visibles.map((p) => (
-              <ProductoCard key={p.id} producto={p} disponible={disponible(p)} onClick={() => agregar(p)} />
-            ))
+            <>
+              {visibles.slice(0, MAX_TARJETAS).map((p) => (
+                <ProductoCard key={p.id} producto={p} disponible={disponible(p)} onClick={() => agregar(p)} />
+              ))}
+              {visibles.length > MAX_TARJETAS && (
+                <p className="col-span-full text-center text-xs text-gray-500">
+                  Mostrando {MAX_TARJETAS} de {visibles.length}. Sigue escribiendo para encontrar el producto.
+                </p>
+              )}
+            </>
           )}
         </div>
       </div>
