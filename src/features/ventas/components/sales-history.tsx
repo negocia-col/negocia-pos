@@ -8,6 +8,7 @@ import {
   type VentaRegistrada,
 } from '../services/sales-repo';
 import { formatoCOP, fechaHora, numeroVenta } from '@/shared/lib/format';
+import { useSerieCaja } from '@/features/sync/hooks/use-serie-caja';
 import { ReceiptModal } from './receipt-modal';
 import { ReturnModal } from '@/features/devoluciones/components/return-modal';
 import { idsVentasConDevolucion } from '@/features/devoluciones/services/returns-repo';
@@ -34,6 +35,7 @@ export function SalesHistory() {
   const [devolviendo, setDevolviendo] = useState<Venta | null>(null);
   const [conDevolucion, setConDevolucion] = useState<Set<string>>(new Set());
   const [totalDia, setTotalDia] = useState(0);
+  const serie = useSerieCaja();
 
   async function recargar() {
     setCargando(true);
@@ -101,7 +103,7 @@ export function SalesHistory() {
             <tbody>
               {ventas.map((v) => (
                 <tr key={v.id} className="border-t border-gray-800 bg-gray-950 hover:bg-gray-900/60">
-                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{numeroVenta(v.consecutivo) || '—'}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{numeroVenta(v.consecutivo, serie) || '—'}</td>
                   <td className="px-4 py-3 text-gray-300">{fechaHora(v.fecha)}</td>
                   <td className="px-4 py-3 text-gray-300">{v.vendedorNombre ?? '—'}</td>
                   <td className="px-4 py-3 text-gray-400">{v.clienteNombre ?? '—'}</td>

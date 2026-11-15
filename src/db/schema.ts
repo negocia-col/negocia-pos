@@ -239,4 +239,13 @@ export const cloudLink = sqliteTable('cloud_link', {
   serviceToken: text('service_token').notNull(),
   vinculadoAt: integer('vinculado_at', { mode: 'timestamp' }).notNull(),
   ultimaSync: integer('ultima_sync', { mode: 'timestamp' }),
+  /** Serie de esta caja en la empresa (C1, C2…). La asigna la web (PRP-029). */
+  serie: text('serie'),
+});
+
+// Id estable de esta caja (1 sola fila, id=1). Sobrevive a desconectarla: con
+// él la web la reconoce al re-vincularla y le conserva su serie (PRP-029).
+export const cajaIdentidad = sqliteTable('caja_identidad', {
+  id: integer('id').primaryKey(),
+  cajaId: text('caja_id').notNull(),
 });

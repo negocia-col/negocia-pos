@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Cotizacion } from '../services/quotes-repo';
 import { obtenerNegocio, type Negocio } from '@/features/negocio/services/business-repo';
 import { formatoCOP, fechaHora, numeroCotizacion } from '@/shared/lib/format';
+import { useSerieCaja } from '@/features/sync/hooks/use-serie-caja';
 
 interface QuotePdfModalProps {
   cotizacion: Cotizacion;
@@ -12,6 +13,7 @@ interface QuotePdfModalProps {
 export function QuotePdfModal({ cotizacion, onClose }: QuotePdfModalProps) {
   // Encabezado con los datos reales del negocio (pestaña Negocio).
   const [negocio, setNegocio] = useState<Negocio | null>(null);
+  const serie = useSerieCaja();
   useEffect(() => {
     obtenerNegocio().then(setNegocio).catch(() => setNegocio(null));
   }, []);
@@ -21,7 +23,7 @@ export function QuotePdfModal({ cotizacion, onClose }: QuotePdfModalProps) {
       <div className="max-h-[90vh] w-full max-w-md overflow-auto rounded-2xl bg-gray-900 p-6">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-green-400">
-            Cotización {numeroCotizacion(cotizacion.consecutivo)}
+            Cotización {numeroCotizacion(cotizacion.consecutivo, serie)}
           </h3>
           <span className="text-sm text-gray-400">{formatoCOP(cotizacion.total)}</span>
         </div>
@@ -34,7 +36,7 @@ export function QuotePdfModal({ cotizacion, onClose }: QuotePdfModalProps) {
           <p className="text-center text-base font-bold uppercase">{negocioNombre}</p>
           {negocio?.nit && <p className="text-center text-xs text-neutral-600">NIT {negocio.nit}</p>}
           <p className="mt-0.5 text-center text-xs text-neutral-600">
-            COTIZACIÓN {numeroCotizacion(cotizacion.consecutivo)}
+            COTIZACIÓN {numeroCotizacion(cotizacion.consecutivo, serie)}
           </p>
           <div className="my-3 border-t border-neutral-300" />
           <p className="text-xs">Fecha: {fechaHora(cotizacion.fecha)}</p>

@@ -2,7 +2,14 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { fetch } from '@tauri-apps/plugin-http';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import { syncOutbox } from '@/db/schema';
-import { WEB_BASE_URL, obtenerCredencial, marcarUltimaSync } from './link-repo';
+import {
+  WEB_BASE_URL,
+  obtenerCredencial,
+  marcarUltimaSync,
+  obtenerCajaId,
+  obtenerSerie,
+  guardarSerie,
+} from './link-repo';
 import { recolectarPendientes, TABLAS_SYNC, type LotePendiente } from './sync-collector';
 import { armarTandas, partir, TOPE_FILAS } from '../lib/tandas';
 import { guardarErrorSync, borrarErrorSync, MENSAJE_NO_CONECTADA } from '../lib/estado-sync';
@@ -13,6 +20,12 @@ export interface ResultadoSync {
 }
 
 type Confirmados = Record<string, string[]>;
+
+/** Lo que responde la web a cada envío. `serie` la manda desde PRP-029. */
+interface RespuestaTanda {
+  ok: Confirmados;
+  serie: string | null;
+}
 
 /**
  * Marca como subido (synced=1) lo que el servidor confirmó, en una transacción.
@@ -44,8 +57,12 @@ async function confirmarSubidos(ok: Confirmados): Promise<void> {
   if (queries.length) await ejecutarTransaccion(queries);
 }
 
-/** Un POST con una tanda. Devuelve los ids que el servidor guardó OK por tabla. */
-async function enviarTanda(token: string, lote: Partial<LotePendiente>): Promise<Confirmados> {
+/** Un POST con una tanda. Devuelve los ids que el servidor guardó OK por tabla y la serie de la caja. */
+async function enviarTanda(
+  token: string,
+  cajaId: string,
+  lote: Partial<LotePendiente>
+): Promise<RespuestaTanda> {
   let resp: Response;
   try {
     resp = await fetch(`${WEB_BASE_URL}/api/sync/ingest`, {
@@ -54,12 +71,16 @@ async function enviarTanda(token: string, lote: Partial<LotePendiente>): Promise
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ lote }),
+      body: JSON.stringify({ lote, caja_id: cajaId }),
     });
   } catch {
     throw new Error('No hay internet o no se pudo contactar a NegocIA.');
   }
-  const data = (await resp.json().catch(() => ({}))) as { error?: string; ok?: Confirmados };
+  const data = (await resp.json().catch(() => ({}))) as {
+    error?: string;
+    ok?: Confirmados;
+    serie?: string | null;
+  };
   if (!resp.ok) {
     throw new Error(
       data.error ??
@@ -68,7 +89,19 @@ async function enviarTanda(token: string, lote: Partial<LotePendiente>): Promise
           : 'No se pudo subir la información.')
     );
   }
-  return data.ok ?? {};
+  return { ok: data.ok ?? {}, serie: typeof data.serie === 'string' && data.serie ? data.serie : null };
+}
+
+/**
+ * La caja vinculada antes de PRP-029 no conoce su serie: la aprende de la
+ * respuesta de la web. Desde ahí imprime C1-000123 en vez de No. 000123.
+ */
+async function aprenderSerie(serie: string | null, actual: string | null): Promise<string | null> {
+  if (serie && serie !== actual) {
+    await guardarSerie(serie);
+    return serie;
+  }
+  return actual;
 }
 
 async function ejecutarSincronizacion(): Promise<ResultadoSync> {
@@ -77,17 +110,24 @@ async function ejecutarSincronizacion(): Promise<ResultadoSync> {
   if (!cred) throw new Error(MENSAJE_NO_CONECTADA);
 
   try {
+    const cajaId = await obtenerCajaId();
+    let serie = await obtenerSerie();
     const { lote, total } = await recolectarPendientes();
     let subidos = 0;
     if (total > 0) {
       // Varios envíos pequeños en orden de dependencias. Tras CADA envío
       // confirmado se marca lo subido: si uno posterior falla, el avance no se pierde.
       for (const tanda of armarTandas(lote, TOPE_FILAS)) {
-        const ok = await enviarTanda(cred.serviceToken, tanda.lote);
-        await confirmarSubidos(ok);
-        subidos += Object.values(ok).reduce((a, l) => a + (l?.length ?? 0), 0);
+        const r = await enviarTanda(cred.serviceToken, cajaId, tanda.lote);
+        await confirmarSubidos(r.ok);
+        serie = await aprenderSerie(r.serie, serie);
+        subidos += Object.values(r.ok).reduce((a, l) => a + (l?.length ?? 0), 0);
       }
       await marcarUltimaSync(new Date());
+    } else if (!serie) {
+      // Nada que subir pero la caja no sabe su serie: un envío vacío se la trae.
+      const r = await enviarTanda(cred.serviceToken, cajaId, {});
+      await aprenderSerie(r.serie, serie);
     }
     borrarErrorSync();
     return { subidos, sinPendientes: total === 0 };

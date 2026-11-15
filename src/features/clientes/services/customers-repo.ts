@@ -2,6 +2,7 @@ import { eq, asc } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion } from '@/db';
 import { customers, sales, credits } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { consultaLapida } from '@/features/sync/services/sync-tombstones';
 
 export interface Cliente {
   id: string;
@@ -62,9 +63,11 @@ export async function borrarCliente(id: string): Promise<void> {
   if (fiados.length > 0) {
     throw new Error('Este cliente tiene fiados registrados y no se puede borrar.');
   }
-  // Una sola transacción: no puede quedar la venta desvinculada sin que el cliente se borre.
+  // Una sola transacción: no puede quedar la venta desvinculada sin que el
+  // cliente se borre. La lápida va en la misma: la web lo borra al subir.
   await ejecutarTransaccion([
     db.update(sales).set({ clienteId: null, synced: false }).where(eq(sales.clienteId, id)),
     db.delete(customers).where(eq(customers.id, id)),
+    consultaLapida('customers', id),
   ]);
 }

@@ -1,7 +1,8 @@
 import { eq, asc } from 'drizzle-orm';
-import { getDb } from '@/db';
+import { getDb, ejecutarTransaccion } from '@/db';
 import { suppliers, products } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { consultaLapida } from '@/features/sync/services/sync-tombstones';
 
 export interface Proveedor {
   id: string;
@@ -50,12 +51,16 @@ export async function editarProveedor(id: string, data: DatosProveedor): Promise
     .where(eq(suppliers.id, id));
 }
 
-/** Borra el proveedor. Los productos que lo usaban quedan sin proveedor (proveedor_id = null). */
+/**
+ * Borra el proveedor. Los productos que lo usaban quedan sin proveedor
+ * (proveedor_id = null) y se re-suben. Todo en una transacción, con la lápida
+ * para que la web también lo borre.
+ */
 export async function borrarProveedor(id: string): Promise<void> {
   const db = getDb();
-  await db
-    .update(products)
-    .set({ proveedorId: null, synced: false })
-    .where(eq(products.proveedorId, id));
-  await db.delete(suppliers).where(eq(suppliers.id, id));
+  await ejecutarTransaccion([
+    db.update(products).set({ proveedorId: null, synced: false }).where(eq(products.proveedorId, id)),
+    db.delete(suppliers).where(eq(suppliers.id, id)),
+    consultaLapida('suppliers', id),
+  ]);
 }
