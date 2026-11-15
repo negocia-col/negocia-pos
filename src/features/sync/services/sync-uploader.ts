@@ -12,6 +12,17 @@ import {
 } from './link-repo';
 import { recolectarPendientes, TABLAS_SYNC, type LotePendiente } from './sync-collector';
 import { armarTandas, partir, TOPE_FILAS } from '../lib/tandas';
+import {
+  arranqueHecho,
+  cerrarArranque,
+  confirmarMovimientos,
+  congelarArranque,
+  recolectarMovimientos,
+  type FotoArranque,
+  type MovimientoSubida,
+  type RespuestaArranque,
+  type RespuestaMovimientos,
+} from './sync-movimientos';
 import { guardarErrorSync, borrarErrorSync, MENSAJE_NO_CONECTADA } from '../lib/estado-sync';
 
 export interface ResultadoSync {
@@ -25,6 +36,37 @@ type Confirmados = Record<string, string[]>;
 interface RespuestaTanda {
   ok: Confirmados;
   serie: string | null;
+  /** Fase 3: qué pasó con los movimientos de stock de la tanda. */
+  movimientos: RespuestaMovimientos | null;
+  /** Fase 3: resultado del arranque, si la tanda lo llevaba. */
+  arranque: RespuestaArranque | null;
+}
+
+/** Lo que va en un envío, además del lote de siempre. */
+interface Envio {
+  lote: Partial<LotePendiente> & { stockMovements?: MovimientoSubida[] };
+  arranque?: FotoArranque;
+}
+
+const lista = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+
+function leerMovimientos(v: unknown): RespuestaMovimientos | null {
+  if (!v || typeof v !== 'object') return null;
+  const m = v as Record<string, unknown>;
+  const rechazados = Array.isArray(m.rechazados)
+    ? m.rechazados.flatMap((r) => {
+        const x = r as { id?: unknown; razon?: unknown };
+        return typeof x?.id === 'string' ? [{ id: x.id, razon: String(x.razon ?? 'rechazado') }] : [];
+      })
+    : [];
+  return { aplicados: lista(m.aplicados), ya_estaban: lista(m.ya_estaban), rechazados };
+}
+
+function leerArranque(v: unknown): RespuestaArranque | null {
+  if (!v || typeof v !== 'object') return null;
+  const a = v as Record<string, unknown>;
+  if (a.estado !== 'aplicado' && a.estado !== 'ya_estaba' && a.estado !== 'otro_arranque') return null;
+  return { estado: a.estado, faltantes: lista(a.faltantes) };
 }
 
 /**
@@ -57,12 +99,8 @@ async function confirmarSubidos(ok: Confirmados): Promise<void> {
   if (queries.length) await ejecutarTransaccion(queries);
 }
 
-/** Un POST con una tanda. Devuelve los ids que el servidor guardó OK por tabla y la serie de la caja. */
-async function enviarTanda(
-  token: string,
-  cajaId: string,
-  lote: Partial<LotePendiente>
-): Promise<RespuestaTanda> {
+/** Un POST con una tanda (y, una sola vez, la foto del arranque). */
+async function enviarTanda(token: string, cajaId: string, envio: Envio): Promise<RespuestaTanda> {
   let resp: Response;
   try {
     resp = await fetch(`${WEB_BASE_URL}/api/sync/ingest`, {
@@ -71,7 +109,9 @@ async function enviarTanda(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ lote, caja_id: cajaId }),
+      // stock_por_movimientos: esta caja sube su stock como movimientos; la
+      // web ya no debe escribir el total que trae cada producto.
+      body: JSON.stringify({ ...envio, caja_id: cajaId, stock_por_movimientos: true }),
     });
   } catch {
     throw new Error('No hay internet o no se pudo contactar a NegocIA.');
@@ -80,6 +120,8 @@ async function enviarTanda(
     error?: string;
     ok?: Confirmados;
     serie?: string | null;
+    movimientos?: unknown;
+    arranque?: unknown;
   };
   if (!resp.ok) {
     throw new Error(
@@ -89,7 +131,42 @@ async function enviarTanda(
           : 'No se pudo subir la información.')
     );
   }
-  return { ok: data.ok ?? {}, serie: typeof data.serie === 'string' && data.serie ? data.serie : null };
+  return {
+    ok: data.ok ?? {},
+    serie: typeof data.serie === 'string' && data.serie ? data.serie : null,
+    movimientos: leerMovimientos(data.movimientos),
+    arranque: leerArranque(data.arranque),
+  };
+}
+
+/**
+ * Arranque (una vez por vínculo): manda la foto congelada del stock. Si la web
+ * no confirma, lanza: los movimientos esperan (subirlos sin arranque los
+ * sumaría sobre un stock que no cuadra) y se reintenta en la próxima subida
+ * con la MISMA foto.
+ */
+async function hacerArranque(token: string, cajaId: string): Promise<void> {
+  const foto = await congelarArranque();
+  const r = await enviarTanda(token, cajaId, { lote: {}, arranque: foto });
+  if (!r.arranque) {
+    throw new Error('La nube aún no recibe el inventario por movimientos. Intenta más tarde.');
+  }
+  await cerrarArranque(foto, r.arranque);
+}
+
+/** Sube los movimientos pendientes por tandas. Devuelve cuántos quedaron confirmados. */
+async function subirMovimientos(token: string, cajaId: string): Promise<number> {
+  const movs = await recolectarMovimientos();
+  let subidos = 0;
+  for (const bloque of partir(movs, TOPE_FILAS)) {
+    const r = await enviarTanda(token, cajaId, { lote: { stockMovements: bloque } });
+    if (!r.movimientos) {
+      throw new Error('La nube aún no recibe el inventario por movimientos. Intenta más tarde.');
+    }
+    await confirmarMovimientos(r.movimientos);
+    subidos += r.movimientos.aplicados.length + r.movimientos.ya_estaban.length;
+  }
+  return subidos;
 }
 
 /**
@@ -118,19 +195,25 @@ async function ejecutarSincronizacion(): Promise<ResultadoSync> {
       // Varios envíos pequeños en orden de dependencias. Tras CADA envío
       // confirmado se marca lo subido: si uno posterior falla, el avance no se pierde.
       for (const tanda of armarTandas(lote, TOPE_FILAS)) {
-        const r = await enviarTanda(cred.serviceToken, cajaId, tanda.lote);
+        const r = await enviarTanda(cred.serviceToken, cajaId, { lote: tanda.lote });
         await confirmarSubidos(r.ok);
         serie = await aprenderSerie(r.serie, serie);
         subidos += Object.values(r.ok).reduce((a, l) => a + (l?.length ?? 0), 0);
       }
-      await marcarUltimaSync(new Date());
     } else if (!serie) {
       // Nada que subir pero la caja no sabe su serie: un envío vacío se la trae.
-      const r = await enviarTanda(cred.serviceToken, cajaId, {});
-      await aprenderSerie(r.serie, serie);
+      const r = await enviarTanda(cred.serviceToken, cajaId, { lote: {} });
+      serie = await aprenderSerie(r.serie, serie);
     }
+    // Orden de la primera subida: lo pendiente de antes (arriba) → arranque →
+    // movimientos posteriores. Los productos ya existen en la web cuando llegan
+    // sus movimientos.
+    if (!(await arranqueHecho())) await hacerArranque(cred.serviceToken, cajaId);
+    const movimientos = await subirMovimientos(cred.serviceToken, cajaId);
+    subidos += movimientos;
+    if (total > 0 || movimientos > 0) await marcarUltimaSync(new Date());
     borrarErrorSync();
-    return { subidos, sinPendientes: total === 0 };
+    return { subidos, sinPendientes: total === 0 && movimientos === 0 };
   } catch (e) {
     guardarErrorSync(e instanceof Error ? e.message : String(e));
     throw e;

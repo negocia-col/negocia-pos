@@ -1,7 +1,8 @@
-import { eq, and, asc } from 'drizzle-orm';
-import { getDb } from '@/db';
+import { eq, and, asc, sql } from 'drizzle-orm';
+import { getDb, ejecutarTransaccion } from '@/db';
 import { products, categories, suppliers } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { exigirEntero, movimiento, movimientoHacia } from './movimientos';
 
 export interface Producto {
   id: string;
@@ -120,7 +121,8 @@ function normalizar(data: DatosProducto) {
     proveedorId: data.proveedorId || null,
     costo: num(data.costo, 'El costo', true),
     precio: num(data.precio, 'El precio', false),
-    stock: num(data.stock, 'El stock', true),
+    // La web guarda el stock en unidades enteras: la caja también.
+    stock: exigirEntero(num(data.stock, 'El stock', true), 'El stock'),
     stockMin: num(data.stockMin, 'El stock mínimo', true),
   };
 }
@@ -146,20 +148,38 @@ export async function crearProducto(data: DatosProducto): Promise<void> {
   const db = getDb();
   const datos = normalizar(data);
   await validarCodigoBarrasUnico(datos.codigoBarras);
-  await db.insert(products).values({
-    id: newId(),
-    ...datos,
-    activo: true,
-    createdAt: new Date(),
-  });
+  const id = newId();
+  // El stock inicial entra como movimiento 'entrada' en la misma transacción:
+  // la web crea el producto en 0 y le suma este movimiento.
+  await ejecutarTransaccion([
+    db.insert(products).values({ id, ...datos, activo: true, createdAt: new Date() }),
+    ...(datos.stock !== 0 ? [movimiento(id, datos.stock, 'entrada', 'alta')] : []),
+  ]);
 }
 
 export async function editarProducto(id: string, data: DatosProducto): Promise<void> {
   const db = getDb();
   const datos = normalizar(data);
   await validarCodigoBarrasUnico(datos.codigoBarras, id);
-  // synced=false: cualquier edición debe re-subirse a la nube.
-  await db.update(products).set({ ...datos, synced: false }).where(eq(products.id, id));
+  // Una sola transacción: primero el movimiento (su delta lo calcula SQLite con
+  // el stock de ese instante), después el producto. El producto solo queda
+  // pendiente de subir si cambió su CATÁLOGO; si solo cambió el stock, a la
+  // nube viaja el movimiento 'ajuste' y nada más. (En un SET, SQLite compara
+  // contra los valores de ANTES; `IS` iguala también los null.)
+  const mismoCatalogo = sql`(${products.nombre} IS ${datos.nombre}
+    AND ${products.codigoBarras} IS ${datos.codigoBarras}
+    AND ${products.categoriaId} IS ${datos.categoriaId}
+    AND ${products.proveedorId} IS ${datos.proveedorId}
+    AND ${products.costo} IS ${datos.costo}
+    AND ${products.precio} IS ${datos.precio}
+    AND ${products.stockMin} IS ${datos.stockMin})`;
+  await ejecutarTransaccion([
+    movimientoHacia(id, datos.stock, 'ajuste', 'edicion'),
+    db
+      .update(products)
+      .set({ ...datos, synced: sql`CASE WHEN ${mismoCatalogo} THEN ${products.synced} ELSE 0 END` })
+      .where(eq(products.id, id)),
+  ]);
 }
 
 /** Baja lógica: no se borra para no romper referencias de ventas. */

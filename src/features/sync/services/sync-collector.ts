@@ -18,6 +18,7 @@ import {
   syncOutbox,
 } from '@/db/schema';
 import { partir } from '../lib/tandas';
+import { contarMovimientosPendientes } from './sync-movimientos';
 
 /**
  * Recolecta lo pendiente de subir. La mayoría va CRUDO (el servidor traduce).
@@ -103,7 +104,7 @@ async function porBloques<T>(
   return resultado;
 }
 
-/** Cuántos registros esperan subir (COUNT por tabla; no carga filas). */
+/** Cuántos registros esperan subir (COUNT por tabla; no carga filas), movimientos de stock incluidos. */
 export async function contarPendientes(): Promise<number> {
   const db = getDb();
   const cuentas = await Promise.all([
@@ -121,6 +122,7 @@ export async function contarPendientes(): Promise<number> {
         .where(and(eq(syncOutbox.operacion, 'delete'), eq(syncOutbox.sincronizado, false)));
       return Number(r[0]?.n ?? 0);
     })(),
+    contarMovimientosPendientes(),
   ]);
   return cuentas.reduce((a, n) => a + n, 0);
 }

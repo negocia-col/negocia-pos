@@ -122,8 +122,9 @@ export function ProductForm({
             <Campo label="Stock actual">
               <input
                 value={stock}
-                onChange={(e) => setStock(e.target.value)}
-                inputMode="decimal"
+                // Unidades enteras: la nube guarda el stock sin decimales.
+                onChange={(e) => setStock(e.target.value.replace(/[^\d]/g, ''))}
+                inputMode="numeric"
                 placeholder="0"
                 className={inputCls}
               />

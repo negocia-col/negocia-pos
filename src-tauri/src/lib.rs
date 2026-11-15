@@ -381,6 +381,12 @@ pub fn run() {
             sql: include_str!("../migrations/0012_serie_caja.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 13,
+            description: "movimientos_stock",
+            sql: include_str!("../migrations/0013_movimientos_stock.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

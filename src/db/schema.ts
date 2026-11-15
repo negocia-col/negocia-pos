@@ -241,6 +241,37 @@ export const cloudLink = sqliteTable('cloud_link', {
   ultimaSync: integer('ultima_sync', { mode: 'timestamp' }),
   /** Serie de esta caja en la empresa (C1, C2…). La asigna la web (PRP-029). */
   serie: text('serie'),
+  /** Id de la foto de arranque congelada, mientras espera subir (0013). */
+  arranqueId: text('arranque_id'),
+  /** Cuándo la web confirmó el arranque. Desde ahí el stock viaja solo como deltas. */
+  arranqueAt: integer('arranque_at', { mode: 'timestamp' }),
+});
+
+/**
+ * Libro de movimientos de stock (0013). Todo lo que cambia products.stock deja
+ * aquí su fila en la MISMA transacción. Es lo que sube a la nube (no el total).
+ * synced: 0 pendiente · 1 subido · 2 subiendo · 3 detenido · 4 dentro del arranque.
+ * Entero (no booleano) por esos estados extra.
+ */
+export const stockMovements = sqliteTable('stock_movements', {
+  id: text('id').primaryKey(),
+  productId: text('product_id').notNull().references(() => products.id),
+  delta: real('delta').notNull(),
+  motivo: text('motivo', {
+    enum: ['venta', 'devolucion', 'merma', 'entrada', 'ajuste', 'arranque'],
+  }).notNull(),
+  referencia: text('referencia'),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  synced: integer('synced').notNull().default(0),
+  intentos: integer('intentos').notNull().default(0),
+  /** Última razón con que la web lo rechazó. */
+  error: text('error'),
+});
+
+/** Foto del stock congelada para el arranque (0013). */
+export const arranqueFoto = sqliteTable('arranque_foto', {
+  productId: text('product_id').primaryKey(),
+  stock: real('stock').notNull(),
 });
 
 // Id estable de esta caja (1 sola fila, id=1). Sobrevive a desconectarla: con

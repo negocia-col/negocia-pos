@@ -51,7 +51,7 @@ vi.mock('@/db', async () => {
 });
 
 import { getDb } from '@/db';
-import { users, customers, products, saleItems, credits, quotes, cloudLink } from '@/db/schema';
+import { users, customers, products, saleItems, credits, quotes, cloudLink, stockMovements, arranqueFoto } from '@/db/schema';
 import { crearProducto, editarProducto, listarProductos } from '@/features/inventario/services/products-repo';
 import { registrarVenta, listarVentas, detalleVenta, totalVendidoHoy } from '@/features/ventas/services/sales-repo';
 import { registrarAbono, listarDeudores, abonosDeCliente } from '@/features/creditos/services/credits-repo';
@@ -67,6 +67,10 @@ import { crearProveedor, borrarProveedor } from '@/features/inventario/services/
 import { crearFormaDeCobro, quitarFormaDeCobro } from '@/features/negocio/services/payment-methods-repo';
 import { obtenerCajaId, obtenerSerie, guardarSerie } from '@/features/sync/services/link-repo';
 import { recolectarPendientes, contarPendientes } from '@/features/sync/services/sync-collector';
+import {
+  recolectarMovimientos, confirmarMovimientos, congelarArranque, cerrarArranque, arranqueHecho,
+  movimientosDetenidos, reintentarDetenidos, TOPE_INTENTOS,
+} from '@/features/sync/services/sync-movimientos';
 
 const VENDEDOR = 'u1';
 const CLIENTE = 'c1';
@@ -284,5 +288,143 @@ describe('PRP-029: serie de la caja y lápidas de borrado', () => {
     await expect(borrarCliente(CLIENTE)).rejects.toThrow(/fiados/);
     const { lote } = await recolectarPendientes();
     expect(lote.deletions.some((d) => d.id === CLIENTE)).toBe(false);
+  });
+});
+
+describe('PRP-029 fase 3: el stock viaja como movimientos', () => {
+  let p = '';
+  const movsDe = (id: string) =>
+    getDb().select().from(stockMovements).where(eq(stockMovements.productId, id));
+  const fila = async (id: string) =>
+    (await getDb().select().from(products).where(eq(products.id, id)))[0];
+
+  beforeAll(async () => {
+    await crearProducto({ nombre: 'Gaseosa', codigoBarras: '880001', costo: 1500, precio: 3000, stock: 5, stockMin: 1 });
+    p = (await listarProductos()).find((x) => x.nombre === 'Gaseosa')!.id;
+    // Como si el catálogo ya hubiera subido.
+    await getDb().update(products).set({ synced: true }).where(eq(products.id, p));
+  });
+
+  test('alta con stock inicial: movimiento entrada en la misma transacción', async () => {
+    const m = await movsDe(p);
+    expect(m).toHaveLength(1);
+    expect(m[0]).toMatchObject({ delta: 5, motivo: 'entrada', synced: 0 });
+  });
+
+  test('venta, devolución, merma y su borrado escriben su movimiento; el producto NO queda pendiente', async () => {
+    const v = await registrarVenta({
+      vendedorId: VENDEDOR, clienteId: null, metodoPago: 'efectivo', esCredito: false,
+      items: [{ productId: p, nombre: 'Gaseosa', cantidad: 2, precioUnit: 3000 }],
+    });
+    await registrarDevolucion(v.id, [{ productId: p, cantidad: 1 }], null, VENDEDOR);
+    await registrarMerma({ productId: p, cantidad: 1, motivo: 'Roto' }, VENDEDOR);
+    const merma = (await listarMermas()).find((m) => m.productoNombre === 'Gaseosa')!;
+    await borrarMerma(merma.id);
+
+    const m = await movsDe(p);
+    const resumen = m.map((x) => `${x.motivo}${x.delta}`).sort();
+    expect(resumen).toEqual(['devolucion1', 'entrada5', 'merma-1', 'merma1', 'venta-2'].sort());
+    expect(m.find((x) => x.motivo === 'venta')!.referencia).toBe(v.id);
+    const suma = m.reduce((a, x) => a + x.delta, 0);
+    const prod = await fila(p);
+    expect(prod.stock).toBe(4);
+    expect(suma).toBe(prod.stock); // el libro cuadra con el número
+    expect(prod.synced).toBe(true); // mover stock ya no re-sube el producto
+  });
+
+  test('si la venta falla, no queda ni el stock movido ni el movimiento', async () => {
+    const antes = (await movsDe(p)).length;
+    await expect(
+      registrarVenta({
+        vendedorId: VENDEDOR, clienteId: null, metodoPago: 'efectivo',
+        items: [
+          { productId: p, nombre: 'Gaseosa', cantidad: 1, precioUnit: 3000 },
+          { productId: 'no-existe', nombre: 'Fantasma', cantidad: 1, precioUnit: 1 },
+        ],
+      })
+    ).rejects.toThrow();
+    expect(await movsDe(p)).toHaveLength(antes);
+    expect((await fila(p)).stock).toBe(4);
+  });
+
+  test('editar solo el stock: movimiento ajuste y el producto sigue subido; cambiar el precio sí lo re-sube', async () => {
+    const base = { nombre: 'Gaseosa', codigoBarras: '880001', costo: 1500, precio: 3000, stockMin: 1 };
+    await editarProducto(p, { ...base, stock: 10 });
+    const ajuste = (await movsDe(p)).find((x) => x.motivo === 'ajuste')!;
+    expect(ajuste.delta).toBe(6);
+    expect((await fila(p)).synced).toBe(true);
+    await editarProducto(p, { ...base, stock: 10 }); // sin cambio: no anota nada
+    expect((await movsDe(p)).filter((x) => x.motivo === 'ajuste')).toHaveLength(1);
+    await editarProducto(p, { ...base, precio: 3500, stock: 10 });
+    expect((await fila(p)).synced).toBe(false);
+  });
+
+  test('cantidades con decimales se rechazan con un mensaje claro', async () => {
+    await expect(registrarMerma({ productId: p, cantidad: 1.5 }, VENDEDOR)).rejects.toThrow(/enteras/);
+    await expect(
+      crearProducto({ nombre: 'Queso', costo: 1, precio: 2, stock: 2.5, stockMin: 0 })
+    ).rejects.toThrow(/enteras/);
+    await expect(
+      registrarVenta({
+        vendedorId: VENDEDOR, clienteId: null, metodoPago: 'efectivo',
+        items: [{ productId: p, nombre: 'Gaseosa', cantidad: 0.5, precioUnit: 3000 }],
+      })
+    ).rejects.toThrow(/enteras/);
+  });
+
+  test('arranque: congela la foto con lo que incluye; lo de después viaja como delta', async () => {
+    expect(await arranqueHecho()).toBe(false);
+    const pendientesAntes = (await getDb().select().from(stockMovements)).filter((m) => m.synced === 0);
+    expect(pendientesAntes.length).toBeGreaterThan(0);
+
+    const foto = await congelarArranque();
+    expect(foto.productos.find((x) => x.product_id === p)).toEqual({ product_id: p, stock: 10 });
+    // Reintentar congela la MISMA foto.
+    expect((await congelarArranque()).id).toBe(foto.id);
+    // Una venta después de congelar NO está en la foto: queda pendiente como delta.
+    await registrarMerma({ productId: p, cantidad: 1 }, VENDEDOR);
+
+    // La web no tenía el producto del primer bloque (falló su subida): faltante.
+    await cerrarArranque(foto, { estado: 'aplicado', faltantes: [productoId] });
+    const todos = await getDb().select().from(stockMovements);
+    expect(todos.filter((m) => m.synced === 4)).toHaveLength(0);
+    for (const m of pendientesAntes) expect(todos.find((x) => x.id === m.id)!.synced).toBe(1);
+    const posterior = todos.filter((m) => m.synced === 0);
+    const deFaltante = posterior.find((m) => m.id === `${foto.id}:${productoId}`)!;
+    expect(deFaltante).toMatchObject({ motivo: 'arranque', delta: foto.productos.find((x) => x.product_id === productoId)!.stock });
+    expect(posterior.filter((m) => m.productId === p)).toHaveLength(1); // solo la merma posterior
+    expect(await arranqueHecho()).toBe(true);
+    expect(await getDb().select().from(arranqueFoto)).toHaveLength(0);
+  });
+
+  test('colector: sube los pendientes y marca solo lo que la web confirmó; los rechazos se detienen', async () => {
+    const movs = await recolectarMovimientos();
+    expect(movs).toHaveLength(2);
+    const [a, b] = movs;
+    expect(a).toHaveProperty('fecha');
+    for (let i = 0; i < TOPE_INTENTOS; i++) {
+      if (i > 0) await recolectarMovimientos();
+      await confirmarMovimientos({
+        aplicados: i === 0 ? [a.id] : [], ya_estaban: [], rechazados: [{ id: b.id, razon: 'producto no encontrado' }],
+      });
+    }
+    const [ma] = await getDb().select().from(stockMovements).where(eq(stockMovements.id, a.id));
+    const [mb] = await getDb().select().from(stockMovements).where(eq(stockMovements.id, b.id));
+    expect(ma.synced).toBe(1);
+    expect(mb).toMatchObject({ synced: 3, intentos: TOPE_INTENTOS, error: 'producto no encontrado' });
+    expect(await recolectarMovimientos()).toHaveLength(0); // detenido: no se reintenta a ciegas
+    expect((await movimientosDetenidos())[0]).toMatchObject({ id: b.id, error: 'producto no encontrado' });
+    await reintentarDetenidos();
+    expect(await recolectarMovimientos()).toHaveLength(1);
+  });
+
+  test('re-vinculada a una empresa que ya arrancó: lo de la foto vuelve a pendiente', async () => {
+    await getDb().update(cloudLink).set({ arranqueAt: null, arranqueId: null }).where(eq(cloudLink.id, 1));
+    await registrarMerma({ productId: p, cantidad: 1 }, VENDEDOR);
+    const foto = await congelarArranque();
+    await cerrarArranque(foto, { estado: 'otro_arranque', faltantes: [] });
+    const todos = await getDb().select().from(stockMovements);
+    expect(todos.filter((m) => m.synced === 4)).toHaveLength(0);
+    expect(todos.filter((m) => m.synced === 0 || m.synced === 2).length).toBeGreaterThan(0);
   });
 });
