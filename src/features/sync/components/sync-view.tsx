@@ -64,7 +64,8 @@ export function SyncView() {
     try {
       const r = await sincronizar();
       setMsg(
-        r.sinPendientes ? 'Todo al día, no había nada por subir.' : `Subidos ${r.subidos} registros.`
+        (r.sinPendientes ? 'Todo al día, no había nada por subir.' : `Subidos ${r.subidos} registros.`) +
+          (r.bajados > 0 ? ` Recibidos ${r.bajados} cambios de la web.` : '')
       );
       await recargar();
     } catch (e) {

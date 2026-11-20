@@ -33,7 +33,8 @@ export async function crearProveedor(data: DatosProveedor): Promise<Proveedor> {
     contacto: data.contacto?.trim() || null,
     notas: data.notas?.trim() || null,
   };
-  await db.insert(suppliers).values(row);
+  // catalogoAt: "gana el último cambio" con la web (PRP-029 fase 4).
+  await db.insert(suppliers).values({ ...row, catalogoAt: new Date() });
   return row;
 }
 
@@ -46,6 +47,7 @@ export async function editarProveedor(id: string, data: DatosProveedor): Promise
       telefono: data.telefono?.trim() || null,
       contacto: data.contacto?.trim() || null,
       notas: data.notas?.trim() || null,
+      catalogoAt: new Date(),
       synced: false,
     })
     .where(eq(suppliers.id, id));
@@ -59,7 +61,10 @@ export async function editarProveedor(id: string, data: DatosProveedor): Promise
 export async function borrarProveedor(id: string): Promise<void> {
   const db = getDb();
   await ejecutarTransaccion([
-    db.update(products).set({ proveedorId: null, synced: false }).where(eq(products.proveedorId, id)),
+    db
+      .update(products)
+      .set({ proveedorId: null, catalogoAt: new Date(), synced: false })
+      .where(eq(products.proveedorId, id)),
     db.delete(suppliers).where(eq(suppliers.id, id)),
     consultaLapida('suppliers', id),
   ]);

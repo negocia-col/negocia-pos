@@ -84,6 +84,7 @@ export async function crearFormaDeCobro(data: {
     predeterminado: data.predeterminado ?? false,
     orden,
     updatedAt: new Date(),
+    catalogoAt: new Date(),
     synced: false,
   });
   return id;
@@ -108,6 +109,7 @@ export async function actualizarFormaDeCobro(
       activo: data.activo ?? true,
       predeterminado: data.predeterminado ?? false,
       updatedAt: new Date(),
+      catalogoAt: new Date(),
       synced: false,
     })
     .where(eq(paymentMethods.id, id));
@@ -129,7 +131,7 @@ export async function quitarFormaDeCobro(id: string): Promise<{ desactivada: boo
   if (usadaEnVentas.length > 0 || usadaEnGastos.length > 0) {
     await db
       .update(paymentMethods)
-      .set({ activo: false, predeterminado: false, updatedAt: new Date(), synced: false })
+      .set({ activo: false, predeterminado: false, updatedAt: new Date(), catalogoAt: new Date(), synced: false })
       .where(eq(paymentMethods.id, id));
     return { desactivada: true };
   }
@@ -148,7 +150,7 @@ export async function reordenarFormasDeCobro(idsEnOrden: string[]): Promise<void
   for (const [i, id] of idsEnOrden.entries()) {
     await db
       .update(paymentMethods)
-      .set({ orden: i, updatedAt: new Date(), synced: false })
+      .set({ orden: i, updatedAt: new Date(), catalogoAt: new Date(), synced: false })
       .where(eq(paymentMethods.id, id));
   }
 }

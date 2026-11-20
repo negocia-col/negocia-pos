@@ -24,10 +24,13 @@ import {
   type RespuestaMovimientos,
 } from './sync-movimientos';
 import { guardarErrorSync, borrarErrorSync, MENSAJE_NO_CONECTADA } from '../lib/estado-sync';
+import { bajarCambios, BajadaNoDisponible } from './sync-bajada';
 
 export interface ResultadoSync {
   subidos: number;
   sinPendientes: boolean;
+  /** Fase 4: cambios recibidos de la web (catálogo, stock, borrados). */
+  bajados: number;
 }
 
 type Confirmados = Record<string, string[]>;
@@ -111,7 +114,9 @@ async function enviarTanda(token: string, cajaId: string, envio: Envio): Promise
       },
       // stock_por_movimientos: esta caja sube su stock como movimientos; la
       // web ya no debe escribir el total que trae cada producto.
-      body: JSON.stringify({ ...envio, caja_id: cajaId, stock_por_movimientos: true }),
+      // catalogo_lww (fase 4): cada fila del catálogo lleva su marca y la web
+      // solo la acepta si es más reciente que la suya.
+      body: JSON.stringify({ ...envio, caja_id: cajaId, stock_por_movimientos: true, catalogo_lww: true }),
     });
   } catch {
     throw new Error('No hay internet o no se pudo contactar a NegocIA.');
@@ -211,11 +216,28 @@ async function ejecutarSincronizacion(): Promise<ResultadoSync> {
     if (!(await arranqueHecho())) await hacerArranque(cred.serviceToken, cajaId);
     const movimientos = await subirMovimientos(cred.serviceToken, cajaId);
     subidos += movimientos;
-    if (total > 0 || movimientos > 0) await marcarUltimaSync(new Date());
+    // Después de subir, BAJAR lo que cambió en la web (fase 4). Va después: la
+    // web ya tiene lo de la caja y la bajada no le devuelve sus propios cambios.
+    const bajados = await bajar(cred.serviceToken);
+    if (total > 0 || movimientos > 0 || bajados > 0) await marcarUltimaSync(new Date());
     borrarErrorSync();
-    return { subidos, sinPendientes: total === 0 && movimientos === 0 };
+    return { subidos, sinPendientes: total === 0 && movimientos === 0, bajados };
   } catch (e) {
     guardarErrorSync(e instanceof Error ? e.message : String(e));
+    throw e;
+  }
+}
+
+/** Baja los cambios de la web. Una web sin la bajada todavía no es un error. */
+async function bajar(token: string): Promise<number> {
+  try {
+    const r = await bajarCambios(token);
+    if (r.formasEnConflicto.length) {
+      console.warn('[sync] formas de cobro de la web con nombre repetido en la caja:', r.formasEnConflicto);
+    }
+    return r.recibidos;
+  } catch (e) {
+    if (e instanceof BajadaNoDisponible) return 0;
     throw e;
   }
 }

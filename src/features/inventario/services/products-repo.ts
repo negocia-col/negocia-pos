@@ -152,7 +152,7 @@ export async function crearProducto(data: DatosProducto): Promise<void> {
   // El stock inicial entra como movimiento 'entrada' en la misma transacción:
   // la web crea el producto en 0 y le suma este movimiento.
   await ejecutarTransaccion([
-    db.insert(products).values({ id, ...datos, activo: true, createdAt: new Date() }),
+    db.insert(products).values({ id, ...datos, activo: true, createdAt: new Date(), catalogoAt: new Date() }),
     ...(datos.stock !== 0 ? [movimiento(id, datos.stock, 'entrada', 'alta')] : []),
   ]);
 }
@@ -177,7 +177,12 @@ export async function editarProducto(id: string, data: DatosProducto): Promise<v
     movimientoHacia(id, datos.stock, 'ajuste', 'edicion'),
     db
       .update(products)
-      .set({ ...datos, synced: sql`CASE WHEN ${mismoCatalogo} THEN ${products.synced} ELSE 0 END` })
+      .set({
+        ...datos,
+        synced: sql`CASE WHEN ${mismoCatalogo} THEN ${products.synced} ELSE 0 END`,
+        // La marca de catálogo solo se mueve si cambió el catálogo (nunca por stock).
+        catalogoAt: sql`CASE WHEN ${mismoCatalogo} THEN ${products.catalogoAt} ELSE ${Date.now()} END`,
+      })
       .where(eq(products.id, id)),
   ]);
 }
@@ -185,10 +190,10 @@ export async function editarProducto(id: string, data: DatosProducto): Promise<v
 /** Baja lógica: no se borra para no romper referencias de ventas. */
 export async function desactivarProducto(id: string): Promise<void> {
   const db = getDb();
-  await db.update(products).set({ activo: false, synced: false }).where(eq(products.id, id));
+  await db.update(products).set({ activo: false, catalogoAt: new Date(), synced: false }).where(eq(products.id, id));
 }
 
 export async function reactivarProducto(id: string): Promise<void> {
   const db = getDb();
-  await db.update(products).set({ activo: true, synced: false }).where(eq(products.id, id));
+  await db.update(products).set({ activo: true, catalogoAt: new Date(), synced: false }).where(eq(products.id, id));
 }
