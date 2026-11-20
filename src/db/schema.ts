@@ -27,6 +27,8 @@ export const users = sqliteTable('users', {
 export const categories = sqliteTable('categories', {
   id: text('id').primaryKey(),
   nombre: text('nombre').notNull(),
+  /** Marca de cambio de catálogo, ms (0014). "Gana el último cambio" con la web. */
+  catalogoAt: integer('catalogo_at', { mode: 'timestamp_ms' }),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
@@ -36,6 +38,8 @@ export const suppliers = sqliteTable('suppliers', {
   telefono: text('telefono'),
   contacto: text('contacto'),
   notas: text('notas'),
+  /** Marca de cambio de catálogo, ms (0014). "Gana el último cambio" con la web. */
+  catalogoAt: integer('catalogo_at', { mode: 'timestamp_ms' }),
   // synced=false → pendiente de subir a la nube (puente PRP-014).
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
@@ -52,6 +56,8 @@ export const products = sqliteTable('products', {
   stockMin: real('stock_min').notNull().default(0),
   activo: integer('activo', { mode: 'boolean' }).notNull().default(true),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+  /** Marca de cambio de catálogo, ms (0014). "Gana el último cambio" con la web. */
+  catalogoAt: integer('catalogo_at', { mode: 'timestamp_ms' }),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
@@ -61,6 +67,8 @@ export const customers = sqliteTable('customers', {
   telefono: text('telefono'),
   direccion: text('direccion'),
   notas: text('notas'),
+  /** Marca de cambio de catálogo, ms (0014). "Gana el último cambio" con la web. */
+  catalogoAt: integer('catalogo_at', { mode: 'timestamp_ms' }),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
@@ -82,6 +90,8 @@ export const paymentMethods = sqliteTable('payment_methods', {
   predeterminado: integer('predeterminado', { mode: 'boolean' }).notNull().default(false),
   orden: integer('orden').notNull().default(0),
   updatedAt: integer('updated_at', { mode: 'timestamp' }),
+  /** Marca de cambio de catálogo, ms (0014). "Gana el último cambio" con la web. */
+  catalogoAt: integer('catalogo_at', { mode: 'timestamp_ms' }),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
 
@@ -241,6 +251,55 @@ export const cloudLink = sqliteTable('cloud_link', {
   ultimaSync: integer('ultima_sync', { mode: 'timestamp' }),
   /** Serie de esta caja en la empresa (C1, C2…). La asigna la web (PRP-029). */
   serie: text('serie'),
+  /** Id de la foto de arranque congelada, mientras espera subir (0013). */
+  arranqueId: text('arranque_id'),
+  /** Cuándo la web confirmó el arranque. Desde ahí el stock viaja solo como deltas. */
+  arranqueAt: integer('arranque_at', { mode: 'timestamp' }),
+  /** Cursores de la bajada (0014): los da la web, la caja solo los devuelve. */
+  bajadaCatalogo: integer('bajada_catalogo').notNull().default(0),
+  bajadaStock: integer('bajada_stock').notNull().default(0),
+  bajadaBorrados: integer('bajada_borrados').notNull().default(0),
+  /** Hora del SERVIDOR de la última bajada (ISO), no la del PC. */
+  bajadaAt: text('bajada_at'),
+});
+
+/**
+ * Libro de movimientos de stock (0013). Todo lo que cambia products.stock deja
+ * aquí su fila en la MISMA transacción. Es lo que sube a la nube (no el total).
+ * synced: 0 pendiente · 1 subido · 2 subiendo · 3 detenido · 4 dentro del arranque.
+ * Entero (no booleano) por esos estados extra.
+ */
+export const stockMovements = sqliteTable('stock_movements', {
+  id: text('id').primaryKey(),
+  productId: text('product_id').notNull().references(() => products.id),
+  delta: real('delta').notNull(),
+  motivo: text('motivo', {
+    enum: ['venta', 'devolucion', 'merma', 'entrada', 'ajuste', 'arranque'],
+  }).notNull(),
+  referencia: text('referencia'),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  synced: integer('synced').notNull().default(0),
+  intentos: integer('intentos').notNull().default(0),
+  /** Última razón con que la web lo rechazó. */
+  error: text('error'),
+});
+
+/**
+ * Movimientos de stock de la web (y de otras cajas) ya sumados aquí (0014).
+ * Sirve para que un movimiento que baja dos veces se sume una sola. Nunca sube.
+ */
+export const movimientosWeb = sqliteTable('movimientos_web', {
+  id: text('id').primaryKey(),
+  productId: text('product_id').notNull(),
+  delta: real('delta').notNull(),
+  seq: integer('seq'),
+  aplicadoAt: integer('aplicado_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** Foto del stock congelada para el arranque (0013). */
+export const arranqueFoto = sqliteTable('arranque_foto', {
+  productId: text('product_id').primaryKey(),
+  stock: real('stock').notNull(),
 });
 
 // Id estable de esta caja (1 sola fila, id=1). Sobrevive a desconectarla: con

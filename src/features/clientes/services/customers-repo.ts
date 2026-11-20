@@ -36,7 +36,8 @@ function normalizar(data: DatosCliente) {
 export async function crearCliente(data: DatosCliente): Promise<Cliente> {
   const db = getDb();
   const row = { id: newId(), ...normalizar(data) };
-  await db.insert(customers).values(row);
+  // catalogoAt: "gana el último cambio" con la web (PRP-029 fase 4).
+  await db.insert(customers).values({ ...row, catalogoAt: new Date() });
   return row;
 }
 
@@ -45,7 +46,7 @@ export async function editarCliente(id: string, data: DatosCliente): Promise<voi
   // synced=false: la edición debe re-subirse a la nube.
   await db
     .update(customers)
-    .set({ ...normalizar(data), synced: false })
+    .set({ ...normalizar(data), catalogoAt: new Date(), synced: false })
     .where(eq(customers.id, id));
 }
 

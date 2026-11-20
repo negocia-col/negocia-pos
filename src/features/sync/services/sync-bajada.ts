@@ -1,0 +1,117 @@
+import { fetch } from '@tauri-apps/plugin-http';
+import { getDb } from '@/db';
+import { cloudLink } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+import { WEB_BASE_URL } from './link-repo';
+import { aplicarPagina, type CursorBajada, type PaginaBajada } from './bajada-aplicador';
+
+/**
+ * PRP-029 · Fase 4: la caja BAJA lo que cambió en la web (precios, productos
+ * nuevos o desactivados, formas de cobro, clientes, stock vendido o entrado en
+ * la web o en otra caja, borrados). Se llama después de cada subida.
+ *
+ * Por páginas: cada página se aplica en una transacción junto con su cursor.
+ * Si algo falla a mitad, lo aplicado queda y lo demás se pide la próxima vez.
+ */
+
+/** Páginas por sincronización: el resto sigue en la próxima (cada ~90 s). */
+const MAX_PAGINAS = 20;
+
+/** La web todavía no tiene la bajada (versión vieja desplegada). */
+export class BajadaNoDisponible extends Error {}
+
+export interface ResultadoBajada {
+  /** Filas de catálogo, movimientos y borrados recibidos. */
+  recibidos: number;
+  /** true si quedó más por bajar (siguiente sincronización). */
+  pendiente: boolean;
+  formasEnConflicto: string[];
+}
+
+/** Refresca el nombre de la empresa (si la renombraron en la web). */
+async function guardarNombreEmpresa(nombre: string): Promise<void> {
+  await getDb().update(cloudLink).set({ companyName: nombre }).where(eq(cloudLink.id, 1));
+}
+
+async function leerCursor(): Promise<CursorBajada> {
+  const [f] = await getDb()
+    .select({
+      catalogo: cloudLink.bajadaCatalogo,
+      stock: cloudLink.bajadaStock,
+      borrados: cloudLink.bajadaBorrados,
+      at: cloudLink.bajadaAt,
+    })
+    .from(cloudLink)
+    .limit(1);
+  if (!f) throw new Error('Esta caja no está conectada a la nube.');
+  return { catalogo: f.catalogo ?? 0, stock: f.stock ?? 0, borrados: f.borrados ?? 0, at: f.at ?? null };
+}
+
+function lista<T>(v: unknown): T[] {
+  return Array.isArray(v) ? (v as T[]) : [];
+}
+
+/** Lee y valida lo mínimo de la respuesta (el resto lo filtra la base al aplicar). */
+function leerPagina(data: Record<string, unknown>, anterior: CursorBajada): PaginaBajada {
+  const c = (data.cursor ?? {}) as Record<string, unknown>;
+  const num = (v: unknown, def: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
+  const cursor: CursorBajada = {
+    catalogo: num(c.catalogo, anterior.catalogo),
+    stock: num(c.stock, anterior.stock),
+    borrados: num(c.borrados, anterior.borrados),
+    at: typeof c.at === 'string' ? c.at : null,
+  };
+  return {
+    productos: lista(data.productos),
+    categorias: lista(data.categorias),
+    proveedores: lista(data.proveedores),
+    clientes: lista(data.clientes),
+    formas: lista(data.formas),
+    movimientos: lista(data.movimientos),
+    borrados: lista(data.borrados),
+    cursor,
+    hay_mas: data.hay_mas === true,
+  };
+}
+
+async function pedirPagina(token: string, cursor: CursorBajada): Promise<PaginaBajada & { empresa: string | null }> {
+  const q = new URLSearchParams({
+    catalogo: String(cursor.catalogo),
+    stock: String(cursor.stock),
+    borrados: String(cursor.borrados),
+  });
+  if (cursor.at) q.set('at', cursor.at);
+  let resp: Response;
+  try {
+    resp = await fetch(`${WEB_BASE_URL}/api/sync/pull?${q}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new Error('No hay internet o no se pudo contactar a NegocIA.');
+  }
+  if (resp.status === 404) throw new BajadaNoDisponible('La nube aún no envía cambios a la caja.');
+  const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!resp.ok) {
+    throw new Error(typeof data.error === 'string' ? data.error : 'No se pudieron bajar los cambios de la web.');
+  }
+  const empresa = typeof data.empresa === 'string' && data.empresa.trim() ? data.empresa.trim() : null;
+  return { ...leerPagina(data, cursor), empresa };
+}
+
+/** Baja y aplica lo que cambió en la web, página por página. */
+export async function bajarCambios(token: string): Promise<ResultadoBajada> {
+  const total: ResultadoBajada = { recibidos: 0, pendiente: false, formasEnConflicto: [] };
+  let cursor = await leerCursor();
+  for (let i = 0; i < MAX_PAGINAS; i++) {
+    const pagina = await pedirPagina(token, cursor);
+    if (pagina.empresa && i === 0) await guardarNombreEmpresa(pagina.empresa).catch(() => undefined);
+    const r = await aplicarPagina(pagina);
+    total.recibidos += r.recibidos;
+    total.formasEnConflicto.push(...r.formasEnConflicto);
+    cursor = pagina.cursor;
+    if (!pagina.hay_mas) return total;
+  }
+  total.pendiente = true;
+  return total;
+}

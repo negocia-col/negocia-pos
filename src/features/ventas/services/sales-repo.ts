@@ -4,6 +4,7 @@ import { sales, saleItems, users, customers, products, credits } from '@/db/sche
 import { newId } from '@/shared/lib/id';
 import { nombresPorId } from '@/db/consultas';
 import { calcularTotal, subtotalLinea } from '../lib/totales';
+import { exigirEntero, movimiento } from '@/features/inventario/services/movimientos';
 
 export type MetodoPago = 'efectivo' | 'transferencia' | 'credito';
 
@@ -73,6 +74,7 @@ export async function registrarVenta(
   extras: QueryConstruible[] = []
 ): Promise<VentaRegistrada> {
   if (data.items.length === 0) throw new Error('La venta no tiene productos');
+  for (const it of data.items) exigirEntero(it.cantidad, `La cantidad de "${it.nombre}"`);
   const db = getDb();
   const fecha = new Date();
   const total = calcularTotal(data.items);
@@ -111,12 +113,13 @@ export async function registrarVenta(
       })
     );
     // Descuento relativo en SQL (no leer-luego-escribir): el stock nunca baja de 0.
-    // synced=false: el stock cambió → el producto debe re-subirse a la nube.
+    // El producto NO se marca para re-subir: a la nube viaja el movimiento.
     queries.push(
       db
         .update(products)
-        .set({ stock: sql`MAX(0, ${products.stock} - ${it.cantidad})`, synced: false })
-        .where(eq(products.id, it.productId))
+        .set({ stock: sql`MAX(0, ${products.stock} - ${it.cantidad})` })
+        .where(eq(products.id, it.productId)),
+      movimiento(it.productId, -it.cantidad, 'venta', saleId)
     );
   }
 

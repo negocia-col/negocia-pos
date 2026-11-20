@@ -3,6 +3,7 @@ import { getDb, ejecutarTransaccion } from '@/db';
 import { wastage, products, users, syncOutbox } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { nombresPorId } from '@/db/consultas';
+import { exigirEntero, movimiento } from '@/features/inventario/services/movimientos';
 
 /** Motivos de merma sugeridos para un negocio de barrio. */
 export const MOTIVOS_MERMA = [
@@ -37,21 +38,24 @@ export async function registrarMerma(
 ): Promise<void> {
   if (!data.productId) throw new Error('Elige un producto');
   if (!data.cantidad || data.cantidad <= 0) throw new Error('La cantidad debe ser mayor a cero');
+  exigirEntero(data.cantidad, 'La cantidad');
   const db = getDb();
+  const mermaId = newId();
   await ejecutarTransaccion([
     db.insert(wastage).values({
-      id: newId(),
+      id: mermaId,
       productId: data.productId,
       cantidad: data.cantidad,
       motivo: data.motivo?.trim() || null,
       fecha: new Date(),
       vendedorId,
     }),
-    // Resta relativa en SQL: el stock nunca baja de 0. synced=false: re-subir a la nube.
+    // Resta relativa en SQL: el stock nunca baja de 0. A la nube viaja el movimiento.
     db
       .update(products)
-      .set({ stock: sql`MAX(0, ${products.stock} - ${data.cantidad})`, synced: false })
+      .set({ stock: sql`MAX(0, ${products.stock} - ${data.cantidad})` })
       .where(eq(products.id, data.productId)),
+    movimiento(data.productId, -data.cantidad, 'merma', mermaId),
   ]);
 }
 
@@ -87,8 +91,10 @@ export async function borrarMerma(id: string): Promise<void> {
     db.delete(wastage).where(eq(wastage.id, id)),
     db
       .update(products)
-      .set({ stock: sql`${products.stock} + ${merma.cantidad}`, synced: false })
+      .set({ stock: sql`${products.stock} + ${merma.cantidad}` })
       .where(eq(products.id, merma.productId)),
+    // Corregir la merma repone: movimiento positivo con el mismo motivo y referencia.
+    movimiento(merma.productId, merma.cantidad, 'merma', id),
     db.insert(syncOutbox).values({
       id: newId(),
       tabla: 'wastage',

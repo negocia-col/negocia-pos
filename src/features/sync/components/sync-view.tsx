@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react';
 import { obtenerVinculo, vincular, desvincular, type Vinculo } from '../services/link-repo';
 import { contarPendientes } from '../services/sync-collector';
 import { sincronizar } from '../services/sync-uploader';
+import {
+  movimientosDetenidos,
+  reintentarDetenidos,
+  type MovimientoDetenido,
+} from '../services/sync-movimientos';
+import { mensajeSync } from '../lib/mensaje-sync';
 import { fechaHora } from '@/shared/lib/format';
 import { leerErrorSync, MENSAJE_NO_CONECTADA, type ErrorSync } from '../lib/estado-sync';
 
@@ -17,11 +23,13 @@ export function SyncView() {
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [fallaAuto, setFallaAuto] = useState<ErrorSync | null>(null);
+  const [detenidos, setDetenidos] = useState<MovimientoDetenido[]>([]);
 
   async function recargar() {
     const v = await obtenerVinculo();
     setVinculo(v);
     setPendientes(v ? await contarPendientes() : 0);
+    setDetenidos(v ? await movimientosDetenidos() : []);
     const f = leerErrorSync();
     setFallaAuto(v && f && f.mensaje !== MENSAJE_NO_CONECTADA ? f : null);
     setCargando(false);
@@ -56,15 +64,19 @@ export function SyncView() {
     setSincronizando(true);
     try {
       const r = await sincronizar();
-      setMsg(
-        r.sinPendientes ? 'Todo al día, no había nada por subir.' : `Subidos ${r.subidos} registros.`
-      );
+      setMsg(mensajeSync(r));
       await recargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo sincronizar.');
     } finally {
       setSincronizando(false);
     }
+  }
+
+  async function onReintentar() {
+    await reintentarDetenidos();
+    setMsg('Quedaron en cola: se reintentan en la próxima subida.');
+    await recargar();
   }
 
   async function onDesconectar() {
@@ -100,7 +112,14 @@ export function SyncView() {
               ? `Última subida: ${fechaHora(vinculo.ultimaSync)}`
               : 'Aún no has subido datos'}
             {' · '}
-            {pendientes > 0 ? `${pendientes} pendientes` : 'todo al día'}
+            {pendientes > 0 || detenidos.length > 0
+              ? [
+                  pendientes > 0 ? `${pendientes} pendientes` : null,
+                  detenidos.length > 0 ? `${detenidos.length} detenidos` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : 'todo al día'}
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -146,12 +165,40 @@ export function SyncView() {
         </div>
       )}
 
+      {vinculo && detenidos.length > 0 && (
+        <div className="mt-4 rounded-xl border border-amber-900 bg-gray-900 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-amber-400">
+              {detenidos.length} movimiento{detenidos.length === 1 ? '' : 's'} de inventario que la nube no aceptó
+            </p>
+            <button
+              onClick={onReintentar}
+              className="rounded-xl bg-gray-800 px-4 py-2 text-xs text-white hover:bg-gray-700"
+            >
+              Reintentar
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-gray-500">
+            El stock de la caja está bien; solo falta que la nube los sume. Se dejaron de reintentar solos.
+          </p>
+          <ul className="mt-2 space-y-1 text-xs text-gray-400">
+            {detenidos.slice(0, 20).map((m) => (
+              <li key={m.id}>
+                {fechaHora(m.fecha)} · {m.productoNombre} · {m.motivo} {m.delta > 0 ? '+' : ''}
+                {m.delta} — {m.error ?? 'rechazado'}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {vinculo && fallaAuto && (
         <p className="mt-4 text-xs text-amber-400">
           La última subida automática falló ({fechaHora(new Date(fallaAuto.fecha))}): {fallaAuto.mensaje}
         </p>
       )}
-      {msg && <p className="mt-4 text-sm text-green-400">{msg}</p>}
+      {msg && (
+        <p className={`mt-4 text-sm ${msg.includes('Quedaron') ? 'text-amber-400' : 'text-green-400'}`}>{msg}</p>
+      )}
       {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
     </div>
   );

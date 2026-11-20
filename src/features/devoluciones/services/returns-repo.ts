@@ -6,6 +6,7 @@ import { nombresPorId } from '@/db/consultas';
 import { subtotalLinea } from '@/features/ventas/lib/totales';
 import { calcularTopes, validarDevolucion } from '../lib/tope-devolucion';
 import { calcularAjusteCredito } from '../lib/ajuste-credito';
+import { exigirEntero, movimiento } from '@/features/inventario/services/movimientos';
 
 /** Una línea de una venta con cuánto se puede aún devolver. */
 export interface LineaDevolvible {
@@ -62,6 +63,7 @@ export async function registrarDevolucion(
   // Releemos el saldo devolvible para no pasarnos (otra devolución pudo ocurrir antes).
   const devolvibles = await lineasDevolvibles(saleId);
   const aDevolver = validarDevolucion(devolvibles, items);
+  for (const it of aDevolver) exigirEntero(it.cantidad, 'La cantidad a devolver');
 
   const db = getDb();
   const fecha = new Date();
@@ -69,9 +71,10 @@ export async function registrarDevolucion(
   // Registro de cada devolución + reposición de stock, todo en una transacción.
   const queries: QueryConstruible[] = [];
   for (const it of aDevolver) {
+    const returnId = newId();
     queries.push(
       db.insert(returns).values({
-        id: newId(),
+        id: returnId,
         saleId,
         productId: it.productId,
         cantidad: it.cantidad,
@@ -83,9 +86,10 @@ export async function registrarDevolucion(
     queries.push(
       db
         .update(products)
-        // synced=false: el stock cambió → re-subir el producto a la nube.
-        .set({ stock: sql`${products.stock} + ${it.cantidad}`, synced: false })
-        .where(eq(products.id, it.productId))
+        // A la nube viaja el movimiento, no el producto.
+        .set({ stock: sql`${products.stock} + ${it.cantidad}` })
+        .where(eq(products.id, it.productId)),
+      movimiento(it.productId, it.cantidad, 'devolucion', returnId)
     );
   }
 
