@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
-import { arranqueFoto, cloudLink, products, stockMovements } from '@/db/schema';
+import { arranqueFoto, categories, cloudLink, products, stockMovements, suppliers } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { nombresPorId } from '@/db/consultas';
 import { partir } from '../lib/tandas';
@@ -85,6 +85,29 @@ export async function recolectarMovimientos(): Promise<MovimientoSubida[]> {
   }));
 }
 
+/** Razón con que la web rechaza un movimiento cuyo producto ya no existe allá. */
+export const RAZON_PRODUCTO_AUSENTE = 'producto no encontrado';
+const esProductoAusente = (razon: string | null | undefined) =>
+  (razon ?? '').toLowerCase().includes(RAZON_PRODUCTO_AUSENTE);
+
+const listaSql = (ids: string[]) => sql.join(ids.map((i) => sql`${i}`), sql`, `);
+
+/**
+ * Deja estos productos (y su categoría y proveedor, de los que dependen) como
+ * pendientes de subir: viajan en la próxima subida, ANTES de los movimientos.
+ * Sirve para un producto que la web perdió (borrado antes de existir las
+ * lápidas) pero que la caja sigue dando por subido.
+ */
+function marcarProductosPendientes(ids: string[]): QueryConstruible[] {
+  if (!ids.length) return [];
+  const db = getDb();
+  return partir(ids).flatMap((b) => [
+    db.update(categories).set({ synced: false }).where(sql`${categories.id} IN (SELECT categoria_id FROM products WHERE id IN (${listaSql(b)}))`),
+    db.update(suppliers).set({ synced: false }).where(sql`${suppliers.id} IN (SELECT proveedor_id FROM products WHERE id IN (${listaSql(b)}))`),
+    db.update(products).set({ synced: false }).where(inArray(products.id, b)),
+  ]);
+}
+
 /**
  * Aplica la respuesta de la web: lo aplicado o que ya estaba queda subido.
  * Un rechazo NO se reintenta a ciegas: suma un intento y guarda la razón; al
@@ -95,6 +118,17 @@ export async function recolectarMovimientos(): Promise<MovimientoSubida[]> {
 export async function confirmarMovimientos(r: RespuestaMovimientos): Promise<void> {
   const db = getDb();
   const queries: QueryConstruible[] = [];
+  // Rechazados porque la web ya no tiene el producto: se vuelve a subir el
+  // producto (la próxima subida lo manda antes que los movimientos). El intento
+  // sí cuenta: si la web sigue sin aceptarlo, el tope los detiene igual.
+  const ausentes = r.rechazados.filter((x) => esProductoAusente(x.razon)).map((x) => x.id);
+  if (ausentes.length) {
+    const filas = await db
+      .select({ productId: stockMovements.productId })
+      .from(stockMovements)
+      .where(inArray(stockMovements.id, ausentes));
+    queries.push(...marcarProductosPendientes([...new Set(filas.map((f) => f.productId))]));
+  }
   for (const ids of partir([...r.aplicados, ...r.ya_estaban])) {
     queries.push(
       db
@@ -137,6 +171,80 @@ export async function movimientosDetenidos(): Promise<MovimientoDetenido[]> {
 export async function reintentarDetenidos(): Promise<void> {
   const db = getDb();
   await db.update(stockMovements).set({ synced: 0, intentos: 0 }).where(eq(stockMovements.synced, 3));
+}
+
+/** Clave (en el equipo) que recuerda que el rescate de movimientos ya se hizo. */
+export const CLAVE_RESCATE_AUSENTES = 'negocia-sync-rescate-ausentes-v1';
+
+/**
+ * Rescate, UNA sola vez por equipo: los movimientos que la web rechazó porque
+ * "el producto no existe" (pendientes con intentos gastados, o ya detenidos) se
+ * reactivan: su producto vuelve a subir primero y sus intentos se reinician. Si
+ * la web aún no lo acepta, el tope de intentos los vuelve a detener; no se
+ * repite en cada subida. Devuelve cuántos movimientos reactivó.
+ */
+export async function rescatarMovimientosAusentes(
+  almacen: Pick<Storage, 'getItem' | 'setItem'> | null = almacenLocal()
+): Promise<number> {
+  try {
+    if (almacen?.getItem(CLAVE_RESCATE_AUSENTES)) return 0;
+  } catch {
+    /* sin almacenamiento: se intenta igual */
+  }
+  const db = getDb();
+  const filas = await db
+    .select({ id: stockMovements.id, productId: stockMovements.productId, error: stockMovements.error })
+    .from(stockMovements)
+    .where(inArray(stockMovements.synced, [0, 3]));
+  const ausentes = filas.filter((f) => esProductoAusente(f.error));
+  if (ausentes.length) {
+    const queries: QueryConstruible[] = marcarProductosPendientes([...new Set(ausentes.map((f) => f.productId))]);
+    for (const ids of partir(ausentes.map((f) => f.id))) {
+      queries.push(
+        db.update(stockMovements).set({ synced: 0, intentos: 0 }).where(inArray(stockMovements.id, ids))
+      );
+    }
+    await ejecutarTransaccion(queries);
+  }
+  try {
+    almacen?.setItem(CLAVE_RESCATE_AUSENTES, '1');
+  } catch {
+    /* ignorar */
+  }
+  return ausentes.length;
+}
+
+function almacenLocal(): Pick<Storage, 'getItem' | 'setItem'> | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Lo que sigue sin subir tras una sincronización, para decirlo con la verdad. */
+export interface RestoSinSubir {
+  /** Movimientos que esperan otro intento. */
+  esperando: number;
+  /** Movimientos detenidos (no se reintentan solos). */
+  detenidos: number;
+  /** Razón corta más común entre ellos. */
+  razon: string | null;
+}
+
+export async function restoSinSubir(): Promise<RestoSinSubir> {
+  const filas = await getDb()
+    .select({ synced: stockMovements.synced, error: stockMovements.error })
+    .from(stockMovements)
+    .where(inArray(stockMovements.synced, [0, 2, 3]));
+  const razones = new Map<string, number>();
+  for (const f of filas) if (f.error) razones.set(f.error, (razones.get(f.error) ?? 0) + 1);
+  const razon = [...razones.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  return {
+    esperando: filas.filter((f) => f.synced !== 3).length,
+    detenidos: filas.filter((f) => f.synced === 3).length,
+    razon,
+  };
 }
 
 // ── Arranque ────────────────────────────────────────────────────────────────
@@ -208,9 +316,11 @@ export async function cerrarArranque(foto: FotoArranque, r: RespuestaArranque): 
   } else {
     queries.push(db.update(stockMovements).set({ synced: 1 }).where(eq(stockMovements.synced, 4)));
     const stockDe = new Map(foto.productos.map((p) => [p.product_id, p.stock]));
+    const conStock: string[] = [];
     for (const productId of r.faltantes) {
       const stock = stockDe.get(productId);
       if (!stock) continue; // no está en la foto o su stock es 0: nada que fijar
+      conStock.push(productId);
       queries.push(
         db
           .insert(stockMovements)
@@ -225,6 +335,9 @@ export async function cerrarArranque(foto: FotoArranque, r: RespuestaArranque): 
           .onConflictDoNothing()
       );
     }
+    // Si la web no los tiene aunque la caja los daba por subidos, se vuelven a
+    // subir (antes que el movimiento 'arranque', que necesita el producto).
+    queries.push(...marcarProductosPendientes(conStock));
   }
   queries.push(
     db.delete(arranqueFoto),

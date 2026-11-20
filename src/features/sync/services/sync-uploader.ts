@@ -10,7 +10,7 @@ import {
   obtenerSerie,
   guardarSerie,
 } from './link-repo';
-import { recolectarPendientes, TABLAS_SYNC, type LotePendiente } from './sync-collector';
+import { contarPendientes, recolectarPendientes, TABLAS_SYNC, type LotePendiente } from './sync-collector';
 import { armarTandas, partir, TOPE_FILAS } from '../lib/tandas';
 import {
   arranqueHecho,
@@ -18,6 +18,9 @@ import {
   confirmarMovimientos,
   congelarArranque,
   recolectarMovimientos,
+  rescatarMovimientosAusentes,
+  restoSinSubir,
+  type RestoSinSubir,
   type FotoArranque,
   type MovimientoSubida,
   type RespuestaArranque,
@@ -31,6 +34,8 @@ export interface ResultadoSync {
   sinPendientes: boolean;
   /** Fase 4: cambios recibidos de la web (catálogo, stock, borrados). */
   bajados: number;
+  /** Lo que sigue sin subir al terminar (pendiente de verdad, no solo "lo de esta vuelta"). */
+  quedan: RestoSinSubir & { pendientes: number };
 }
 
 type Confirmados = Record<string, string[]>;
@@ -186,6 +191,32 @@ async function aprenderSerie(serie: string | null, actual: string | null): Promi
   return actual;
 }
 
+/** Sube lo pendiente de las tablas (todo menos stock) por tandas. */
+async function subirPendientes(
+  token: string,
+  cajaId: string,
+  serieActual: string | null
+): Promise<{ total: number; subidos: number; serie: string | null }> {
+  let serie = serieActual;
+  const { lote, total } = await recolectarPendientes();
+  let subidos = 0;
+  if (total > 0) {
+    // Varios envíos pequeños en orden de dependencias. Tras CADA envío
+    // confirmado se marca lo subido: si uno posterior falla, el avance no se pierde.
+    for (const tanda of armarTandas(lote, TOPE_FILAS)) {
+      const r = await enviarTanda(token, cajaId, { lote: tanda.lote });
+      await confirmarSubidos(r.ok);
+      serie = await aprenderSerie(r.serie, serie);
+      subidos += Object.values(r.ok).reduce((a, l) => a + (l?.length ?? 0), 0);
+    }
+  } else if (!serie) {
+    // Nada que subir pero la caja no sabe su serie: un envío vacío se la trae.
+    const r = await enviarTanda(token, cajaId, { lote: {} });
+    serie = await aprenderSerie(r.serie, serie);
+  }
+  return { total, subidos, serie };
+}
+
 async function ejecutarSincronizacion(): Promise<ResultadoSync> {
   const cred = await obtenerCredencial();
   // Caja sin conectar: no es una falla de subida, no deja aviso.
@@ -194,26 +225,24 @@ async function ejecutarSincronizacion(): Promise<ResultadoSync> {
   try {
     const cajaId = await obtenerCajaId();
     let serie = await obtenerSerie();
-    const { lote, total } = await recolectarPendientes();
-    let subidos = 0;
-    if (total > 0) {
-      // Varios envíos pequeños en orden de dependencias. Tras CADA envío
-      // confirmado se marca lo subido: si uno posterior falla, el avance no se pierde.
-      for (const tanda of armarTandas(lote, TOPE_FILAS)) {
-        const r = await enviarTanda(cred.serviceToken, cajaId, { lote: tanda.lote });
-        await confirmarSubidos(r.ok);
-        serie = await aprenderSerie(r.serie, serie);
-        subidos += Object.values(r.ok).reduce((a, l) => a + (l?.length ?? 0), 0);
-      }
-    } else if (!serie) {
-      // Nada que subir pero la caja no sabe su serie: un envío vacío se la trae.
-      const r = await enviarTanda(cred.serviceToken, cajaId, { lote: {} });
-      serie = await aprenderSerie(r.serie, serie);
-    }
+    // Movimientos que la web rechazó por "producto no encontrado": se reactivan
+    // (una vez) y su producto vuelve a subir antes que ellos.
+    await rescatarMovimientosAusentes();
+    const primera = await subirPendientes(cred.serviceToken, cajaId, serie);
+    serie = primera.serie;
+    let total = primera.total;
+    let subidos = primera.subidos;
     // Orden de la primera subida: lo pendiente de antes (arriba) → arranque →
     // movimientos posteriores. Los productos ya existen en la web cuando llegan
     // sus movimientos.
-    if (!(await arranqueHecho())) await hacerArranque(cred.serviceToken, cajaId);
+    if (!(await arranqueHecho())) {
+      await hacerArranque(cred.serviceToken, cajaId);
+      // El arranque puede devolver productos que la web perdió: se suben otra
+      // vez ANTES de los movimientos que los necesitan.
+      const otra = await subirPendientes(cred.serviceToken, cajaId, serie);
+      total += otra.total;
+      subidos += otra.subidos;
+    }
     const movimientos = await subirMovimientos(cred.serviceToken, cajaId);
     subidos += movimientos;
     // Después de subir, BAJAR lo que cambió en la web (fase 4). Va después: la
@@ -221,7 +250,10 @@ async function ejecutarSincronizacion(): Promise<ResultadoSync> {
     const bajados = await bajar(cred.serviceToken);
     if (total > 0 || movimientos > 0 || bajados > 0) await marcarUltimaSync(new Date());
     borrarErrorSync();
-    return { subidos, sinPendientes: total === 0 && movimientos === 0, bajados };
+    const resto = await restoSinSubir();
+    const pendientes = await contarPendientes();
+    const sinPendientes = total === 0 && movimientos === 0 && pendientes === 0 && resto.detenidos === 0;
+    return { subidos, sinPendientes, bajados, quedan: { ...resto, pendientes } };
   } catch (e) {
     guardarErrorSync(e instanceof Error ? e.message : String(e));
     throw e;

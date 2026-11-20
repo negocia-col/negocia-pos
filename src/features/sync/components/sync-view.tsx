@@ -7,6 +7,7 @@ import {
   reintentarDetenidos,
   type MovimientoDetenido,
 } from '../services/sync-movimientos';
+import { mensajeSync } from '../lib/mensaje-sync';
 import { fechaHora } from '@/shared/lib/format';
 import { leerErrorSync, MENSAJE_NO_CONECTADA, type ErrorSync } from '../lib/estado-sync';
 
@@ -63,10 +64,7 @@ export function SyncView() {
     setSincronizando(true);
     try {
       const r = await sincronizar();
-      setMsg(
-        (r.sinPendientes ? 'Todo al día, no había nada por subir.' : `Subidos ${r.subidos} registros.`) +
-          (r.bajados > 0 ? ` Recibidos ${r.bajados} cambios de la web.` : '')
-      );
+      setMsg(mensajeSync(r));
       await recargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo sincronizar.');
@@ -114,7 +112,14 @@ export function SyncView() {
               ? `Última subida: ${fechaHora(vinculo.ultimaSync)}`
               : 'Aún no has subido datos'}
             {' · '}
-            {pendientes > 0 ? `${pendientes} pendientes` : 'todo al día'}
+            {pendientes > 0 || detenidos.length > 0
+              ? [
+                  pendientes > 0 ? `${pendientes} pendientes` : null,
+                  detenidos.length > 0 ? `${detenidos.length} detenidos` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : 'todo al día'}
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -191,7 +196,9 @@ export function SyncView() {
           La última subida automática falló ({fechaHora(new Date(fallaAuto.fecha))}): {fallaAuto.mensaje}
         </p>
       )}
-      {msg && <p className="mt-4 text-sm text-green-400">{msg}</p>}
+      {msg && (
+        <p className={`mt-4 text-sm ${msg.includes('Quedaron') ? 'text-amber-400' : 'text-green-400'}`}>{msg}</p>
+      )}
       {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
     </div>
   );

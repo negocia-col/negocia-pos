@@ -1,6 +1,7 @@
 import { fetch } from '@tauri-apps/plugin-http';
 import { getDb } from '@/db';
 import { cloudLink } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 import { WEB_BASE_URL } from './link-repo';
 import { aplicarPagina, type CursorBajada, type PaginaBajada } from './bajada-aplicador';
 
@@ -25,6 +26,11 @@ export interface ResultadoBajada {
   /** true si quedó más por bajar (siguiente sincronización). */
   pendiente: boolean;
   formasEnConflicto: string[];
+}
+
+/** Refresca el nombre de la empresa (si la renombraron en la web). */
+async function guardarNombreEmpresa(nombre: string): Promise<void> {
+  await getDb().update(cloudLink).set({ companyName: nombre }).where(eq(cloudLink.id, 1));
 }
 
 async function leerCursor(): Promise<CursorBajada> {
@@ -68,7 +74,7 @@ function leerPagina(data: Record<string, unknown>, anterior: CursorBajada): Pagi
   };
 }
 
-async function pedirPagina(token: string, cursor: CursorBajada): Promise<PaginaBajada> {
+async function pedirPagina(token: string, cursor: CursorBajada): Promise<PaginaBajada & { empresa: string | null }> {
   const q = new URLSearchParams({
     catalogo: String(cursor.catalogo),
     stock: String(cursor.stock),
@@ -89,7 +95,8 @@ async function pedirPagina(token: string, cursor: CursorBajada): Promise<PaginaB
   if (!resp.ok) {
     throw new Error(typeof data.error === 'string' ? data.error : 'No se pudieron bajar los cambios de la web.');
   }
-  return leerPagina(data, cursor);
+  const empresa = typeof data.empresa === 'string' && data.empresa.trim() ? data.empresa.trim() : null;
+  return { ...leerPagina(data, cursor), empresa };
 }
 
 /** Baja y aplica lo que cambió en la web, página por página. */
@@ -98,6 +105,7 @@ export async function bajarCambios(token: string): Promise<ResultadoBajada> {
   let cursor = await leerCursor();
   for (let i = 0; i < MAX_PAGINAS; i++) {
     const pagina = await pedirPagina(token, cursor);
+    if (pagina.empresa && i === 0) await guardarNombreEmpresa(pagina.empresa).catch(() => undefined);
     const r = await aplicarPagina(pagina);
     total.recibidos += r.recibidos;
     total.formasEnConflicto.push(...r.formasEnConflicto);
