@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { VentaRegistrada } from '../services/sales-repo';
 import { obtenerNegocio, type Negocio } from '@/features/negocio/services/business-repo';
 import { formatoCOP, fechaHora, numeroVenta } from '@/shared/lib/format';
+import { useSerieCaja } from '@/features/sync/hooks/use-serie-caja';
 
 const METODO_LABEL: Record<string, string> = {
   efectivo: 'Efectivo',
@@ -23,6 +24,7 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
   // Formato configurable del recibo (pestaña Negocio): logo + 5 renglones
   // arriba + 3 abajo. Se lee aquí para que TODA impresión salga igual.
   const [negocio, setNegocio] = useState<Negocio | null>(null);
+  const serie = useSerieCaja();
   useEffect(() => {
     obtenerNegocio().then(setNegocio).catch(() => setNegocio(null));
   }, []);
@@ -60,7 +62,7 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
             </p>
           ))}
           <p className="mt-1 text-center text-[11px]">
-            Recibo de venta {numeroVenta(venta.consecutivo)}
+            Recibo de venta {numeroVenta(venta.consecutivo, serie)}
           </p>
           <div className="my-2 border-t border-dashed border-neutral-400" />
           <p>{fechaHora(venta.fecha)}</p>

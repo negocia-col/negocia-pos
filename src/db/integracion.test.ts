@@ -51,7 +51,7 @@ vi.mock('@/db', async () => {
 });
 
 import { getDb } from '@/db';
-import { users, customers, products, saleItems, credits, quotes } from '@/db/schema';
+import { users, customers, products, saleItems, credits, quotes, cloudLink } from '@/db/schema';
 import { crearProducto, editarProducto, listarProductos } from '@/features/inventario/services/products-repo';
 import { registrarVenta, listarVentas, detalleVenta, totalVendidoHoy } from '@/features/ventas/services/sales-repo';
 import { registrarAbono, listarDeudores, abonosDeCliente } from '@/features/creditos/services/credits-repo';
@@ -60,9 +60,12 @@ import { resumenCajaHoy, registrarArqueo, arqueosRecientes } from '@/features/ca
 import { generarReporte } from '@/features/reportes/services/reports-repo';
 import { actividadPorVendedor } from '@/features/actividad/services/activity-repo';
 import { registrarMerma, borrarMerma, listarMermas } from '@/features/mermas/services/wastage-repo';
-import { registrarGasto, listarGastos } from '@/features/gastos/services/expenses-repo';
+import { registrarGasto, listarGastos, borrarGasto } from '@/features/gastos/services/expenses-repo';
 import { crearCotizacion, convertirEnVenta, listarCotizaciones } from '@/features/cotizaciones/services/quotes-repo';
-import { borrarCliente } from '@/features/clientes/services/customers-repo';
+import { borrarCliente, crearCliente } from '@/features/clientes/services/customers-repo';
+import { crearProveedor, borrarProveedor } from '@/features/inventario/services/suppliers-repo';
+import { crearFormaDeCobro, quitarFormaDeCobro } from '@/features/negocio/services/payment-methods-repo';
+import { obtenerCajaId, obtenerSerie, guardarSerie } from '@/features/sync/services/link-repo';
 import { recolectarPendientes, contarPendientes } from '@/features/sync/services/sync-collector';
 
 const VENDEDOR = 'u1';
@@ -228,5 +231,58 @@ describe('flujo de plata contra SQLite real', () => {
     expect(lote.returns[0]).toMatchObject({ productoNombre: 'Agua 600 ml', precioUnit: 2000 });
     // Marcado como "subiendo": sigue contando como pendiente hasta que el servidor confirme.
     expect(await contarPendientes()).toBe(pendientesAntes);
+  });
+});
+
+describe('PRP-029: serie de la caja y lápidas de borrado', () => {
+  test('la caja tiene un id estable, que no cambia al leerlo otra vez', async () => {
+    const id = await obtenerCajaId();
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(await obtenerCajaId()).toBe(id);
+  });
+
+  test('la serie se guarda en el vínculo; sin vínculo no hay serie', async () => {
+    expect(await obtenerSerie()).toBeNull();
+    await getDb().insert(cloudLink).values({
+      id: 1, companyId: 'empresa', companyName: 'Bess', serviceToken: 't', vinculadoAt: new Date(), ultimaSync: null,
+    });
+    expect(await obtenerSerie()).toBeNull(); // caja vinculada antes de PRP-029
+    await guardarSerie('C1');
+    expect(await obtenerSerie()).toBe('C1');
+  });
+
+  test('borrar gasto, cliente, proveedor y forma de cobro deja su lápida', async () => {
+    await registrarGasto({ categoria: 'Aseo', monto: 900 }, VENDEDOR);
+    const gasto = (await listarGastos()).find((g) => g.categoria === 'Aseo')!;
+    const cliente = await crearCliente({ nombre: 'Cliente de paso' });
+    const proveedor = await crearProveedor({ nombre: 'Postobón' });
+    const forma = await crearFormaDeCobro({ nombre: 'Nequi prueba', tipo: 'transferencia' });
+
+    await borrarGasto(gasto.id);
+    await borrarCliente(cliente.id);
+    await borrarProveedor(proveedor.id);
+    expect(await quitarFormaDeCobro(forma)).toEqual({ desactivada: false });
+
+    const { lote } = await recolectarPendientes();
+    expect(lote.deletions).toEqual(
+      expect.arrayContaining([
+        { tabla: 'expenses', id: gasto.id },
+        { tabla: 'customers', id: cliente.id },
+        { tabla: 'suppliers', id: proveedor.id },
+        { tabla: 'payment_methods', id: forma },
+      ])
+    );
+  });
+
+  test('una forma de cobro con ventas se desactiva: sin lápida', async () => {
+    const antes = (await recolectarPendientes()).lote.deletions.length;
+    expect(await quitarFormaDeCobro('pm-efectivo')).toEqual({ desactivada: true });
+    expect((await recolectarPendientes()).lote.deletions).toHaveLength(antes);
+  });
+
+  test('un cliente con fiados no se borra ni deja lápida', async () => {
+    await expect(borrarCliente(CLIENTE)).rejects.toThrow(/fiados/);
+    const { lote } = await recolectarPendientes();
+    expect(lote.deletions.some((d) => d.id === CLIENTE)).toBe(false);
   });
 });

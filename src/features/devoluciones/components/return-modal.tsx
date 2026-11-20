@@ -7,6 +7,7 @@ import {
 import type { Venta } from '@/features/ventas/services/sales-repo';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { formatoCOP, fechaHora, numeroVenta } from '@/shared/lib/format';
+import { useSerieCaja } from '@/features/sync/hooks/use-serie-caja';
 
 export function ReturnModal({
   venta,
@@ -24,6 +25,7 @@ export function ReturnModal({
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const serie = useSerieCaja();
 
   useEffect(() => {
     (async () => {
@@ -82,7 +84,7 @@ export function ReturnModal({
           <div>
             <h3 className="text-lg font-semibold text-white">Devolver productos</h3>
             <p className="text-sm text-gray-400">
-              Venta {numeroVenta(venta.consecutivo) || 'sin número'} · {fechaHora(venta.fecha)} · {formatoCOP(venta.total)}
+              Venta {numeroVenta(venta.consecutivo, serie) || 'sin número'} · {fechaHora(venta.fecha)} · {formatoCOP(venta.total)}
             </p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-white">

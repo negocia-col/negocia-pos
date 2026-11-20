@@ -375,6 +375,12 @@ pub fn run() {
             sql: include_str!("../migrations/0011_costo_venta.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 12,
+            description: "serie_caja",
+            sql: include_str!("../migrations/0012_serie_caja.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

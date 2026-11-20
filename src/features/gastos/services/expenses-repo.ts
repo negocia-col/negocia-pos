@@ -1,8 +1,9 @@
 import { desc, eq, sql } from 'drizzle-orm';
-import { getDb } from '@/db';
+import { getDb, ejecutarTransaccion } from '@/db';
 import { expenses, users } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { nombresPorId } from '@/db/consultas';
+import { consultaLapida } from '@/features/sync/services/sync-tombstones';
 
 /** Categorías de gasto sugeridas para un negocio de barrio. */
 export const CATEGORIAS_GASTO = [
@@ -76,8 +77,11 @@ export async function listarGastos(limite = 200): Promise<Gasto[]> {
   }));
 }
 
-/** Borra un gasto (para corregir un registro equivocado). */
+/** Borra un gasto (para corregir un registro equivocado). La web lo borra en la próxima subida. */
 export async function borrarGasto(id: string): Promise<void> {
   const db = getDb();
-  await db.delete(expenses).where(eq(expenses.id, id));
+  await ejecutarTransaccion([
+    db.delete(expenses).where(eq(expenses.id, id)),
+    consultaLapida('expenses', id),
+  ]);
 }

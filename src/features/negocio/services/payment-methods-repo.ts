@@ -1,7 +1,8 @@
 import { asc, eq, ne } from 'drizzle-orm';
-import { getDb } from '@/db';
+import { getDb, ejecutarTransaccion } from '@/db';
 import { paymentMethods, sales, expenses } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { consultaLapida } from '@/features/sync/services/sync-tombstones';
 
 /**
  * Las formas de cobro del negocio.
@@ -133,7 +134,12 @@ export async function quitarFormaDeCobro(id: string): Promise<{ desactivada: boo
     return { desactivada: true };
   }
 
-  await db.delete(paymentMethods).where(eq(paymentMethods.id, id));
+  // Se borra aquí y, con la lápida, también en la web (si allá ya tiene ventas,
+  // la web la desactiva en vez de borrarla).
+  await ejecutarTransaccion([
+    db.delete(paymentMethods).where(eq(paymentMethods.id, id)),
+    consultaLapida('payment_methods', id),
+  ]);
   return { desactivada: false };
 }
 

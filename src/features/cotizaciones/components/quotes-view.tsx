@@ -10,6 +10,7 @@ import {
 } from '../services/quotes-repo';
 import { listarProductos, type Producto } from '@/features/inventario/services/products-repo';
 import { formatoCOP, fechaHora, numeroCotizacion } from '@/shared/lib/format';
+import { useSerieCaja } from '@/features/sync/hooks/use-serie-caja';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { QuotePdfModal } from './quote-pdf-modal';
 
@@ -25,6 +26,7 @@ export function QuotesView() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
   const [cargando, setCargando] = useState(true);
+  const serie = useSerieCaja();
 
   // Constructor de la cotización
   const [clienteNombre, setClienteNombre] = useState('');
@@ -234,7 +236,7 @@ export function QuotesView() {
             <tbody>
               {cotizaciones.map((c) => (
                 <tr key={c.id} className="border-t border-gray-800 bg-gray-950 hover:bg-gray-900/60">
-                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{numeroCotizacion(c.consecutivo) || '—'}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{numeroCotizacion(c.consecutivo, serie) || '—'}</td>
                   <td className="px-4 py-3 text-gray-400">{fechaHora(c.fecha)}</td>
                   <td className="px-4 py-3 text-white">{c.clienteNombre ?? '—'}</td>
                   <td className="px-4 py-3 text-gray-400">
