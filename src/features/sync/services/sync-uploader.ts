@@ -28,6 +28,8 @@ import {
 } from './sync-movimientos';
 import { guardarErrorSync, borrarErrorSync, MENSAJE_NO_CONECTADA } from '../lib/estado-sync';
 import { bajarCambios, BajadaNoDisponible } from './sync-bajada';
+import { SinConexion } from '../lib/sin-conexion';
+import type { ProgresoSync } from '../lib/politica-sync';
 
 export interface ResultadoSync {
   subidos: number;
@@ -36,7 +38,34 @@ export interface ResultadoSync {
   bajados: number;
   /** Lo que sigue sin subir al terminar (pendiente de verdad, no solo "lo de esta vuelta"). */
   quedan: RestoSinSubir & { pendientes: number };
+  /** Fase 5: quedó más por bajar de la web (otra vuelta de inmediato). */
+  hayMas: boolean;
 }
+
+/**
+ * Fase 5: el motor automático escucha el avance (para "Subiendo 340 de 1.200")
+ * y, entre tanda y tanda, le devuelve el control a la pantalla (`ceder`) para
+ * que un computador lento no se congele ni estorbe un cobro.
+ */
+export interface OpcionesSync {
+  alAvanzar?: (p: ProgresoSync) => void;
+  ceder?: () => Promise<void>;
+}
+
+/** Avance de la subida de esta sincronización. */
+interface Avance {
+  op: OpcionesSync;
+  hechos: number;
+  total: number;
+}
+
+function avanzar(av: Avance, filas: number): void {
+  av.hechos += filas;
+  av.total = Math.max(av.total, av.hechos);
+  av.op.alAvanzar?.({ fase: 'subiendo', hechos: av.hechos, total: av.total });
+}
+
+const ceder = (av: Avance): Promise<void> => av.op.ceder?.() ?? Promise.resolve();
 
 type Confirmados = Record<string, string[]>;
 
@@ -124,7 +153,9 @@ async function enviarTanda(token: string, cajaId: string, envio: Envio): Promise
       body: JSON.stringify({ ...envio, caja_id: cajaId, stock_por_movimientos: true, catalogo_lww: true }),
     });
   } catch {
-    throw new Error('No hay internet o no se pudo contactar a NegocIA.');
+    // Sin internet o cortado a mitad: lo enviado es idempotente (upsert por id
+    // y movimientos por id), así que se reintenta entero en el próximo ciclo.
+    throw new SinConexion();
   }
   const data = (await resp.json().catch(() => ({}))) as {
     error?: string;
@@ -165,16 +196,18 @@ async function hacerArranque(token: string, cajaId: string): Promise<void> {
 }
 
 /** Sube los movimientos pendientes por tandas. Devuelve cuántos quedaron confirmados. */
-async function subirMovimientos(token: string, cajaId: string): Promise<number> {
+async function subirMovimientos(token: string, cajaId: string, av: Avance): Promise<number> {
   const movs = await recolectarMovimientos();
   let subidos = 0;
   for (const bloque of partir(movs, TOPE_FILAS)) {
+    await ceder(av);
     const r = await enviarTanda(token, cajaId, { lote: { stockMovements: bloque } });
     if (!r.movimientos) {
       throw new Error('La nube aún no recibe el inventario por movimientos. Intenta más tarde.');
     }
     await confirmarMovimientos(r.movimientos);
     subidos += r.movimientos.aplicados.length + r.movimientos.ya_estaban.length;
+    avanzar(av, bloque.length);
   }
   return subidos;
 }
@@ -195,19 +228,24 @@ async function aprenderSerie(serie: string | null, actual: string | null): Promi
 async function subirPendientes(
   token: string,
   cajaId: string,
-  serieActual: string | null
+  serieActual: string | null,
+  av: Avance,
+  /** false = el conteo dijo que no hay nada: no se recolecta (casi gratis). */
+  revisar: boolean = true
 ): Promise<{ total: number; subidos: number; serie: string | null }> {
   let serie = serieActual;
-  const { lote, total } = await recolectarPendientes();
+  const { lote, total } = revisar ? await recolectarPendientes() : { lote: null, total: 0 };
   let subidos = 0;
-  if (total > 0) {
+  if (lote && total > 0) {
     // Varios envíos pequeños en orden de dependencias. Tras CADA envío
     // confirmado se marca lo subido: si uno posterior falla, el avance no se pierde.
     for (const tanda of armarTandas(lote, TOPE_FILAS)) {
+      await ceder(av);
       const r = await enviarTanda(token, cajaId, { lote: tanda.lote });
       await confirmarSubidos(r.ok);
       serie = await aprenderSerie(r.serie, serie);
       subidos += Object.values(r.ok).reduce((a, l) => a + (l?.length ?? 0), 0);
+      avanzar(av, tanda.filas);
     }
   } else if (!serie) {
     // Nada que subir pero la caja no sabe su serie: un envío vacío se la trae.
@@ -217,7 +255,7 @@ async function subirPendientes(
   return { total, subidos, serie };
 }
 
-async function ejecutarSincronizacion(): Promise<ResultadoSync> {
+async function ejecutarSincronizacion(op: OpcionesSync): Promise<ResultadoSync> {
   const cred = await obtenerCredencial();
   // Caja sin conectar: no es una falla de subida, no deja aviso.
   if (!cred) throw new Error(MENSAJE_NO_CONECTADA);
@@ -228,7 +266,10 @@ async function ejecutarSincronizacion(): Promise<ResultadoSync> {
     // Movimientos que la web rechazó por "producto no encontrado": se reactivan
     // (una vez) y su producto vuelve a subir antes que ellos.
     await rescatarMovimientosAusentes();
-    const primera = await subirPendientes(cred.serviceToken, cajaId, serie);
+    // Cuánto hay por subir (COUNT, sin cargar filas): base del porcentaje.
+    const av: Avance = { op, hechos: 0, total: await contarPendientes() };
+    if (av.total > 0) op.alAvanzar?.({ fase: 'subiendo', hechos: 0, total: av.total });
+    const primera = await subirPendientes(cred.serviceToken, cajaId, serie, av, av.total > 0 || !serie);
     serie = primera.serie;
     let total = primera.total;
     let subidos = primera.subidos;
@@ -237,39 +278,50 @@ async function ejecutarSincronizacion(): Promise<ResultadoSync> {
     // sus movimientos.
     if (!(await arranqueHecho())) {
       await hacerArranque(cred.serviceToken, cajaId);
+      // Los movimientos que entraron en la foto ya no viajan: el total cambia.
+      av.total = av.hechos + (await contarPendientes());
       // El arranque puede devolver productos que la web perdió: se suben otra
       // vez ANTES de los movimientos que los necesitan.
-      const otra = await subirPendientes(cred.serviceToken, cajaId, serie);
+      const otra = await subirPendientes(cred.serviceToken, cajaId, serie, av);
       total += otra.total;
       subidos += otra.subidos;
     }
-    const movimientos = await subirMovimientos(cred.serviceToken, cajaId);
+    const movimientos = await subirMovimientos(cred.serviceToken, cajaId, av);
     subidos += movimientos;
     // Después de subir, BAJAR lo que cambió en la web (fase 4). Va después: la
     // web ya tiene lo de la caja y la bajada no le devuelve sus propios cambios.
-    const bajados = await bajar(cred.serviceToken);
-    if (total > 0 || movimientos > 0 || bajados > 0) await marcarUltimaSync(new Date());
+    const bajada = await bajar(cred.serviceToken, op);
+    // Fase 5: "última sincronización exitosa", aunque no hubiera nada nuevo
+    // (es lo que dice "Al día hace 3 min").
+    await marcarUltimaSync(new Date());
     borrarErrorSync();
     const resto = await restoSinSubir();
     const pendientes = await contarPendientes();
     const sinPendientes = total === 0 && movimientos === 0 && pendientes === 0 && resto.detenidos === 0;
-    return { subidos, sinPendientes, bajados, quedan: { ...resto, pendientes } };
+    return {
+      subidos,
+      sinPendientes,
+      bajados: bajada.recibidos,
+      quedan: { ...resto, pendientes },
+      hayMas: bajada.pendiente,
+    };
   } catch (e) {
-    guardarErrorSync(e instanceof Error ? e.message : String(e));
+    // Sin internet no es una falla que avisar: el motor reintenta solo.
+    if (!(e instanceof SinConexion)) guardarErrorSync(e instanceof Error ? e.message : String(e));
     throw e;
   }
 }
 
 /** Baja los cambios de la web. Una web sin la bajada todavía no es un error. */
-async function bajar(token: string): Promise<number> {
+async function bajar(token: string, op: OpcionesSync): Promise<{ recibidos: number; pendiente: boolean }> {
   try {
-    const r = await bajarCambios(token);
+    const r = await bajarCambios(token, op);
     if (r.formasEnConflicto.length) {
       console.warn('[sync] formas de cobro de la web con nombre repetido en la caja:', r.formasEnConflicto);
     }
-    return r.recibidos;
+    return r;
   } catch (e) {
-    if (e instanceof BajadaNoDisponible) return 0;
+    if (e instanceof BajadaNoDisponible) return { recibidos: 0, pendiente: false };
     throw e;
   }
 }
@@ -286,9 +338,9 @@ let enCurso: Promise<ResultadoSync> | null = null;
  * esa misma promesa en vez de lanzar otra. Lanza Errores legibles que la UI
  * muestra; el último fallo queda guardado para avisar si la nube se atrasa.
  */
-export function sincronizar(): Promise<ResultadoSync> {
+export function sincronizar(op: OpcionesSync = {}): Promise<ResultadoSync> {
   if (enCurso) return enCurso;
-  const actual = ejecutarSincronizacion().finally(() => {
+  const actual = ejecutarSincronizacion(op).finally(() => {
     enCurso = null;
   });
   enCurso = actual;

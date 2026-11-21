@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { useAutoBloqueo } from '@/features/auth/lib/use-auto-bloqueo';
 import { UsersManager } from '@/features/auth/components/users-manager';
@@ -14,7 +14,8 @@ import { ReportsView } from '@/features/reportes/components/reports-view';
 import { ActivityView } from '@/features/actividad/components/activity-view';
 import { BackupView } from '@/features/respaldo/components/backup-view';
 import { SyncView } from '@/features/sync/components/sync-view';
-import { sincronizar } from '@/features/sync/services/sync-uploader';
+import { SyncIndicator } from '@/features/sync/components/sync-indicator';
+import { SyncRecordatorio } from '@/features/sync/components/sync-recordatorio';
 import { BusinessView } from '@/features/negocio/components/business-view';
 import { type EstadoLicencia } from '@/features/licencia/services/license-repo';
 import {
@@ -74,16 +75,8 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   const esAdmin = vendedor?.rol === 'admin';
   useAutoBloqueo();
 
-  // Sube lo pendiente a la nube en segundo plano: al abrir y cada 6 horas.
-  // Silencioso: si no hay vínculo o no hay internet, no molesta al cajero.
-  useEffect(() => {
-    const subir = () => {
-      sincronizar().catch(() => {});
-    };
-    subir();
-    const iv = setInterval(subir, 6 * 60 * 60 * 1000);
-    return () => clearInterval(iv);
-  }, []);
+  // La sincronización con la nube la lleva el motor automático (App.tsx):
+  // sigue corriendo con la pantalla bloqueada. Aquí solo se muestra su estado.
 
   return (
     <div className="flex h-screen flex-col bg-gray-950 text-white">
@@ -109,6 +102,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
           </nav>
         </div>
         <div className="flex shrink-0 items-center gap-3">
+          <SyncIndicator onAbrir={esAdmin ? () => setVista('nube') : undefined} />
           {licencia?.tipo === 'prueba' && (
             <button
               onClick={() => esAdmin && setVista('negocio')}
@@ -146,6 +140,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
           </button>
         </div>
       </header>
+      {esAdmin && <SyncRecordatorio onAbrir={() => setVista('nube')} />}
 
       <main className="flex-1 overflow-auto">
         {vista === 'ventas' && <SalesView />}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { obtenerVinculo, vincular, desvincular, type Vinculo } from '../services/link-repo';
 import { contarPendientes } from '../services/sync-collector';
-import { sincronizar } from '../services/sync-uploader';
+import { motorSync } from '../services/motor-caja';
 import {
   movimientosDetenidos,
   reintentarDetenidos,
@@ -9,34 +9,35 @@ import {
 } from '../services/sync-movimientos';
 import { mensajeSync } from '../lib/mensaje-sync';
 import { fechaHora } from '@/shared/lib/format';
-import { leerErrorSync, MENSAJE_NO_CONECTADA, type ErrorSync } from '../lib/estado-sync';
+import { SinConexion } from '../lib/sin-conexion';
+import { useSyncStore } from '../store/sync-store';
+import { EstadoNube } from './estado-nube';
 
-/** Pestaña "Nube" (admin): conecta la caja a la empresa y sube los datos para
- *  ver el negocio desde el celular. */
+/** Pestaña "Nube" (admin): conecta la caja a la empresa y muestra cómo va la
+ *  sincronización automática (fase 5), con el botón "Sincronizar ahora". */
 export function SyncView() {
   const [vinculo, setVinculo] = useState<Vinculo | null>(null);
   const [pendientes, setPendientes] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [codigo, setCodigo] = useState('');
   const [conectando, setConectando] = useState(false);
-  const [sincronizando, setSincronizando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [fallaAuto, setFallaAuto] = useState<ErrorSync | null>(null);
   const [detenidos, setDetenidos] = useState<MovimientoDetenido[]>([]);
+  const sincronizando = useSyncStore((s) => s.estado === 'sincronizando');
+  // Cada sincronización que termina (sola o con el botón) refresca la pestaña.
+  const ultimaExitosa = useSyncStore((s) => s.ultimaExitosa);
 
   async function recargar() {
     const v = await obtenerVinculo();
     setVinculo(v);
     setPendientes(v ? await contarPendientes() : 0);
     setDetenidos(v ? await movimientosDetenidos() : []);
-    const f = leerErrorSync();
-    setFallaAuto(v && f && f.mensaje !== MENSAJE_NO_CONECTADA ? f : null);
     setCargando(false);
   }
   useEffect(() => {
     recargar();
-  }, []);
+  }, [ultimaExitosa]);
 
   async function onConectar() {
     setError(null);
@@ -48,9 +49,10 @@ export function SyncView() {
     setConectando(true);
     try {
       const v = await vincular(codigo);
-      setMsg(`Caja conectada a ${v.companyName ?? 'tu empresa'}.`);
+      setMsg(`Caja conectada a ${v.companyName ?? 'tu empresa'}. Desde ahora se sincroniza sola.`);
       setCodigo('');
       await recargar();
+      motorSync.despertar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo conectar.');
     } finally {
@@ -61,15 +63,17 @@ export function SyncView() {
   async function onSincronizar() {
     setError(null);
     setMsg(null);
-    setSincronizando(true);
     try {
-      const r = await sincronizar();
-      setMsg(mensajeSync(r));
+      // Mismo motor que la sincronización automática (si ya iba una, se une a ella).
+      const r = await motorSync.sincronizarAhora();
+      if (r) setMsg(mensajeSync(r));
       await recargar();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo sincronizar.');
-    } finally {
-      setSincronizando(false);
+      if (e instanceof SinConexion) {
+        setMsg('No hay internet en este momento. Las ventas quedan guardadas y se suben solas al conectar.');
+      } else {
+        setError(e instanceof Error ? e.message : 'No se pudo sincronizar.');
+      }
     }
   }
 
@@ -84,6 +88,7 @@ export function SyncView() {
     await desvincular();
     setMsg('Caja desconectada.');
     await recargar();
+    motorSync.despertar();
   }
 
   if (cargando) {
@@ -107,20 +112,7 @@ export function SyncView() {
               Conectada a {vinculo.companyName ?? 'tu empresa'}
             </p>
           </div>
-          <p className="mt-2 text-xs text-gray-500">
-            {vinculo.ultimaSync
-              ? `Última subida: ${fechaHora(vinculo.ultimaSync)}`
-              : 'Aún no has subido datos'}
-            {' · '}
-            {pendientes > 0 || detenidos.length > 0
-              ? [
-                  pendientes > 0 ? `${pendientes} pendientes` : null,
-                  detenidos.length > 0 ? `${detenidos.length} detenidos` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              : 'todo al día'}
-          </p>
+          <EstadoNube pendientes={pendientes} detenidos={detenidos.length} />
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
@@ -128,7 +120,7 @@ export function SyncView() {
               disabled={sincronizando}
               className="rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-ink hover:bg-green-500 disabled:opacity-50"
             >
-              {sincronizando ? 'Subiendo…' : 'Sincronizar ahora'}
+              {sincronizando ? 'Sincronizando…' : 'Sincronizar ahora'}
             </button>
             <button
               onClick={onDesconectar}
@@ -191,13 +183,14 @@ export function SyncView() {
           </ul>
         </div>
       )}
-      {vinculo && fallaAuto && (
-        <p className="mt-4 text-xs text-amber-400">
-          La última subida automática falló ({fechaHora(new Date(fallaAuto.fecha))}): {fallaAuto.mensaje}
-        </p>
-      )}
       {msg && (
-        <p className={`mt-4 text-sm ${msg.includes('Quedaron') ? 'text-amber-400' : 'text-green-400'}`}>{msg}</p>
+        <p
+          className={`mt-4 text-sm ${
+            msg.includes('Quedaron') || msg.startsWith('No hay internet') ? 'text-amber-400' : 'text-green-400'
+          }`}
+        >
+          {msg}
+        </p>
       )}
       {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
     </div>
