@@ -7,6 +7,7 @@ import { subtotalLinea } from '@/features/ventas/lib/totales';
 import { calcularTopes, validarDevolucion } from '../lib/tope-devolucion';
 import { calcularAjusteCredito } from '../lib/ajuste-credito';
 import { exigirEntero, movimiento } from '@/features/inventario/services/movimientos';
+import { recalcularSaldo } from '@/features/creditos/services/saldo-sql';
 
 /** Una línea de una venta con cuánto se puede aún devolver. */
 export interface LineaDevolvible {
@@ -102,17 +103,14 @@ export async function registrarDevolucion(
   const [credito] = await db.select().from(credits).where(eq(credits.saleId, saleId));
   const ajuste = calcularAjusteCredito(valorDevuelto, credito ?? null);
   if (credito && ajuste && ajuste.aplicado > 0) {
-    // Se resta igual de saldo y montoTotal: `montoTotal - saldo` (lo pagado) no cambia.
+    // Baja el total del fiado; saldo, saldo a favor y estado se recalculan de
+    // los abonos (lo pagado no cambia). El total sí viaja a la web.
     queries.push(
       db
         .update(credits)
-        .set({
-          saldo: sql`MAX(0, ${credits.saldo} - ${ajuste.aplicado})`,
-          montoTotal: sql`${credits.montoTotal} - ${ajuste.aplicado}`,
-          estado: sql`CASE WHEN ${credits.saldo} - ${ajuste.aplicado} <= 0.001 THEN 'pagado' ELSE 'activo' END`,
-          synced: false,
-        })
-        .where(eq(credits.id, credito.id))
+        .set({ montoTotal: sql`${credits.montoTotal} - ${ajuste.aplicado}`, synced: false })
+        .where(eq(credits.id, credito.id)),
+      recalcularSaldo(credito.id)
     );
   }
 

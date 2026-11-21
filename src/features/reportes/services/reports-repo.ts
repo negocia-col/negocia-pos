@@ -1,4 +1,4 @@
-import { eq, gte, inArray, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { porIds } from '@/db/consultas';
 import { inicioDePeriodo } from '@/shared/lib/fechas';
@@ -121,8 +121,9 @@ async function cargarFilas(desde: Date | null): Promise<FilasReporte> {
     db.select(colsVenta).from(sales).where(rango(sales.fecha)),
     db.select({ fecha: expenses.fecha, categoria: expenses.categoria, monto: expenses.monto })
       .from(expenses).where(rango(expenses.fecha)),
+    // Solo lo cobrado en esta caja: los abonos de la web ya están en los reportes de la web (Fase 7).
     db.select({ creditId: creditPayments.creditId, fecha: creditPayments.fecha, monto: creditPayments.monto })
-      .from(creditPayments).where(rango(creditPayments.fecha)),
+      .from(creditPayments).where(and(rango(creditPayments.fecha), isNull(creditPayments.origen))),
     db.select({
       saleId: returns.saleId, productId: returns.productId, cantidad: returns.cantidad, fecha: returns.fecha,
     }).from(returns).where(rango(returns.fecha)),

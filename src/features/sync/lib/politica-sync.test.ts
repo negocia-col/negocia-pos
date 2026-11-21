@@ -48,6 +48,24 @@ describe('política de la sincronización automática', () => {
     expect(textoIndicador(vista({ vinculada: false, estado: 'apagado' }), AHORA)).toBeNull();
   });
 
+  test('versión corta del encabezado: siempre breve y clara', () => {
+    const corto = (p: Partial<VistaSync>) => textoIndicador(vista(p), AHORA)?.corto;
+    expect(corto({})).toBe('Al día');
+    expect(corto({ pendientes: 2 })).toBe('2 sin subir');
+    expect(corto({ pendientes: 1200 })).toBe('1.200 sin subir');
+    expect(corto({ estado: 'sin_internet', pendientes: 85 })).toBe('Sin internet');
+    expect(corto({ estado: 'con_error' })).toBe('Reintentando');
+    expect(corto({ estado: 'con_error', pendientes: 3 })).toBe('3 sin subir');
+    expect(corto({ estado: 'esperando' })).toBe('Conectando…');
+    expect(corto({ estado: 'sincronizando' })).toBe('Sincroniza…');
+    expect(corto({ estado: 'sincronizando', progreso: { fase: 'subiendo', hechos: 480, total: 1200 } })).toBe('Subiendo 40%');
+    for (const estado of ['al_dia', 'sin_internet', 'con_error', 'esperando', 'sincronizando'] as const) {
+      for (const pendientes of [0, 2, 85]) {
+        expect(textoIndicador(vista({ estado, pendientes }), AHORA)!.corto.length).toBeLessThanOrEqual(15);
+      }
+    }
+  });
+
   test('línea de la pestaña Nube sin internet', () => {
     const t = lineaNube(vista({ estado: 'sin_internet', ultimaExitosa: AHORA - 2 * DIA - MIN }), AHORA);
     expect(t).toContain('Sin internet desde hace 2 días. Las ventas quedan guardadas en este computador');

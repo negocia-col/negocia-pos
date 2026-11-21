@@ -1,4 +1,4 @@
-import { gte } from 'drizzle-orm';
+import { and, gte, isNull } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { users, sales, creditPayments, expenses, wastage, returns, cashCounts } from '@/db/schema';
 import { inicioDePeriodo } from '@/shared/lib/fechas';
@@ -39,7 +39,8 @@ export async function actividadPorVendedor(periodo: Periodo): Promise<ActividadV
     db
       .select({ vendedorId: creditPayments.vendedorId, monto: creditPayments.monto })
       .from(creditPayments)
-      .where(rango(creditPayments.fecha)),
+      // Solo lo cobrado por los vendedores de esta caja (no lo que bajó de la web).
+      .where(and(rango(creditPayments.fecha), isNull(creditPayments.origen))),
     db
       .select({ vendedorId: expenses.vendedorId, monto: expenses.monto })
       .from(expenses)

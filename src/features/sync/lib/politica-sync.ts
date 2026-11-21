@@ -87,26 +87,40 @@ export function porcentaje(p: ProgresoSync | null): number | null {
 
 export type Tono = 'ok' | 'trabajando' | 'quieto' | 'aviso';
 
-/** Texto corto del encabezado. null = no se muestra nada (caja sin nube). */
-export function textoIndicador(s: VistaSync, ahora: number): { texto: string; tono: Tono } | null {
+export interface VistaIndicador {
+  /** Texto completo (globo y pantallas anchas). */
+  texto: string;
+  /** Versión corta (≤ 12 caracteres, salvo el % de progreso) para pantallas angostas. */
+  corto: string;
+  tono: Tono;
+}
+
+/** Texto del encabezado. null = no se muestra nada (caja sin nube). */
+export function textoIndicador(s: VistaSync, ahora: number): VistaIndicador | null {
   if (!s.vinculada || s.estado === 'apagado') return null;
   const pend = s.pendientes > 0 ? ` · ${miles(s.pendientes)} pendientes` : '';
+  const sinSubir = `${miles(s.pendientes)} sin subir`;
   switch (s.estado) {
     case 'sincronizando': {
       const pct = porcentaje(s.progreso);
-      return { texto: pct === null ? 'Sincronizando…' : `Sincronizando… ${pct}%`, tono: 'trabajando' };
+      const t = pct === null ? 'Sincronizando…' : `Sincronizando… ${pct}%`;
+      return { texto: t, corto: pct === null ? 'Sincroniza…' : `Subiendo ${pct}%`, tono: 'trabajando' };
     }
     case 'sin_internet':
-      return { texto: `Sin internet${pend}`, tono: 'quieto' };
+      return { texto: `Sin internet${pend}`, corto: 'Sin internet', tono: 'quieto' };
     case 'con_error':
-      return { texto: `Sin sincronizar${pend}`, tono: 'aviso' };
+      return {
+        texto: `Sin sincronizar${pend}`,
+        corto: s.pendientes > 0 ? sinSubir : 'Reintentando',
+        tono: 'aviso',
+      };
     case 'al_dia': {
       const hace = s.ultimaExitosa ? haceCuanto(s.ultimaExitosa, ahora) : 'hace un momento';
-      if (s.pendientes > 0) return { texto: `Sincronizado ${hace} · ${miles(s.pendientes)} sin subir`, tono: 'aviso' };
-      return { texto: `Al día ${hace}`, tono: 'ok' };
+      if (s.pendientes > 0) return { texto: `Sincronizado ${hace} · ${sinSubir}`, corto: sinSubir, tono: 'aviso' };
+      return { texto: `Al día ${hace}`, corto: 'Al día', tono: 'ok' };
     }
     default:
-      return { texto: 'Conectando con la nube…', tono: 'trabajando' };
+      return { texto: 'Conectando con la nube…', corto: 'Conectando…', tono: 'trabajando' };
   }
 }
 

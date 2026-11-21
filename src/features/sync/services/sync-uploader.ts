@@ -26,6 +26,7 @@ import {
   type RespuestaArranque,
   type RespuestaMovimientos,
 } from './sync-movimientos';
+import { procesarAbonosRechazados, type AbonoRechazado } from './sync-rescate-fiados';
 import { guardarErrorSync, borrarErrorSync, MENSAJE_NO_CONECTADA } from '../lib/estado-sync';
 import { bajarCambios, BajadaNoDisponible } from './sync-bajada';
 import { SinConexion } from '../lib/sin-conexion';
@@ -77,6 +78,8 @@ interface RespuestaTanda {
   movimientos: RespuestaMovimientos | null;
   /** Fase 3: resultado del arranque, si la tanda lo llevaba. */
   arranque: RespuestaArranque | null;
+  /** Fase 7: abonos que la web no guardó (p. ej. su fiado ya no existe allá). */
+  abonosRechazados: AbonoRechazado[];
 }
 
 /** Lo que va en un envío, además del lote de siempre. */
@@ -97,6 +100,15 @@ function leerMovimientos(v: unknown): RespuestaMovimientos | null {
       })
     : [];
   return { aplicados: lista(m.aplicados), ya_estaban: lista(m.ya_estaban), rechazados };
+}
+
+function leerAbonosRechazados(v: unknown): AbonoRechazado[] {
+  const lista = (v as { credit_payments?: unknown } | null | undefined)?.credit_payments;
+  if (!Array.isArray(lista)) return [];
+  return lista.flatMap((r) => {
+    const x = r as { id?: unknown; razon?: unknown };
+    return typeof x?.id === 'string' ? [{ id: x.id, razon: String(x.razon ?? 'rechazado') }] : [];
+  });
 }
 
 function leerArranque(v: unknown): RespuestaArranque | null {
@@ -150,7 +162,9 @@ async function enviarTanda(token: string, cajaId: string, envio: Envio): Promise
       // web ya no debe escribir el total que trae cada producto.
       // catalogo_lww (fase 4): cada fila del catálogo lleva su marca y la web
       // solo la acepta si es más reciente que la suya.
-      body: JSON.stringify({ ...envio, caja_id: cajaId, stock_por_movimientos: true, catalogo_lww: true }),
+      body: JSON.stringify({
+        ...envio, caja_id: cajaId, stock_por_movimientos: true, catalogo_lww: true, fiados_por_abonos: true,
+      }),
     });
   } catch {
     // Sin internet o cortado a mitad: lo enviado es idempotente (upsert por id
@@ -163,6 +177,7 @@ async function enviarTanda(token: string, cajaId: string, envio: Envio): Promise
     serie?: string | null;
     movimientos?: unknown;
     arranque?: unknown;
+    rechazados?: unknown;
   };
   if (!resp.ok) {
     throw new Error(
@@ -177,6 +192,7 @@ async function enviarTanda(token: string, cajaId: string, envio: Envio): Promise
     serie: typeof data.serie === 'string' && data.serie ? data.serie : null,
     movimientos: leerMovimientos(data.movimientos),
     arranque: leerArranque(data.arranque),
+    abonosRechazados: leerAbonosRechazados(data.rechazados),
   };
 }
 
@@ -232,10 +248,11 @@ async function subirPendientes(
   av: Avance,
   /** false = el conteo dijo que no hay nada: no se recolecta (casi gratis). */
   revisar: boolean = true
-): Promise<{ total: number; subidos: number; serie: string | null }> {
+): Promise<{ total: number; subidos: number; serie: string | null; rescatados: number }> {
   let serie = serieActual;
   const { lote, total } = revisar ? await recolectarPendientes() : { lote: null, total: 0 };
   let subidos = 0;
+  let rescatados = 0;
   if (lote && total > 0) {
     // Varios envíos pequeños en orden de dependencias. Tras CADA envío
     // confirmado se marca lo subido: si uno posterior falla, el avance no se pierde.
@@ -243,6 +260,8 @@ async function subirPendientes(
       await ceder(av);
       const r = await enviarTanda(token, cajaId, { lote: tanda.lote });
       await confirmarSubidos(r.ok);
+      // Abonos cuyo fiado ya no está en la web: el fiado vuelve a subir (otra pasada).
+      rescatados += await procesarAbonosRechazados(r.abonosRechazados);
       serie = await aprenderSerie(r.serie, serie);
       subidos += Object.values(r.ok).reduce((a, l) => a + (l?.length ?? 0), 0);
       avanzar(av, tanda.filas);
@@ -252,7 +271,7 @@ async function subirPendientes(
     const r = await enviarTanda(token, cajaId, { lote: {} });
     serie = await aprenderSerie(r.serie, serie);
   }
-  return { total, subidos, serie };
+  return { total, subidos, serie, rescatados };
 }
 
 async function ejecutarSincronizacion(op: OpcionesSync): Promise<ResultadoSync> {
@@ -273,6 +292,16 @@ async function ejecutarSincronizacion(op: OpcionesSync): Promise<ResultadoSync> 
     serie = primera.serie;
     let total = primera.total;
     let subidos = primera.subidos;
+    // Fiados que la web perdió: suben ahora (antes que sus abonos) y el abono se
+    // reintenta en esta misma sincronización. Una sola pasada extra; el tope de
+    // intentos por abono evita el bucle.
+    if (primera.rescatados > 0) {
+      av.total = av.hechos + (await contarPendientes());
+      const rescate = await subirPendientes(cred.serviceToken, cajaId, serie, av);
+      serie = rescate.serie;
+      total += rescate.total;
+      subidos += rescate.subidos;
+    }
     // Orden de la primera subida: lo pendiente de antes (arriba) → arranque →
     // movimientos posteriores. Los productos ya existen en la web cuando llegan
     // sus movimientos.

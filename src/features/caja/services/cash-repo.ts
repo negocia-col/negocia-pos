@@ -1,4 +1,4 @@
-import { desc, eq, gte, inArray } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { nombresPorId, porIds } from '@/db/consultas';
 import { cashBase, cashCounts, sales, saleItems, expenses, creditPayments, returns, users } from '@/db/schema';
@@ -56,10 +56,12 @@ export async function resumenCajaHoy(): Promise<ResumenCaja> {
       .from(sales)
       .where(gte(sales.fecha, inicio)),
     db.select({ fecha: expenses.fecha, monto: expenses.monto }).from(expenses).where(gte(expenses.fecha, inicio)),
+    // Solo los abonos cobrados en ESTA caja (origen null): los que bajaron de
+    // la web o de otra caja no entraron por este cajón (PRP-029 · Fase 7).
     db
       .select({ fecha: creditPayments.fecha, monto: creditPayments.monto })
       .from(creditPayments)
-      .where(gte(creditPayments.fecha, inicio)),
+      .where(and(gte(creditPayments.fecha, inicio), isNull(creditPayments.origen))),
     db
       .select({
         saleId: returns.saleId,

@@ -153,6 +153,15 @@ export const credits = sqliteTable('credits', {
   estado: text('estado', { enum: ['activo', 'pagado'] }).notNull().default('activo'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+  /** PRP-029 · Fase 7 (0016). null = fiado de esta caja; 'web' / 'C2' = bajó de la nube. */
+  origen: text('origen'),
+  /** Abonado en la web sin detalle de cada abono (fiados viejos). Cuenta como pagado. */
+  abonadoPrevio: real('abonado_previo').notNull().default(0),
+  /** "Pagó de más": abonos de la caja y de la web que juntos superan la deuda. */
+  aFavor: real('a_favor').notNull().default(0),
+  /** El dueño borró el fiado en la web: ya no se cobra. */
+  anuladoAt: integer('anulado_at', { mode: 'timestamp' }),
+  descripcion: text('descripcion'),
 });
 
 export const creditPayments = sqliteTable('credit_payments', {
@@ -162,6 +171,10 @@ export const creditPayments = sqliteTable('credit_payments', {
   monto: real('monto').notNull(),
   vendedorId: text('vendedor_id').references(() => users.id),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+  /** PRP-029 · Fase 7 (0016). null = lo cobró esta caja; 'web' / 'C2' = llegó de la nube (no es efectivo de aquí). */
+  origen: text('origen'),
+  /** Rechazos seguidos de la web por "fiado no encontrado" (0017); al tope deja de rescatarse. */
+  intentos: integer('intentos').notNull().default(0),
 });
 
 export const returns = sqliteTable('returns', {
@@ -261,6 +274,11 @@ export const cloudLink = sqliteTable('cloud_link', {
   bajadaBorrados: integer('bajada_borrados').notNull().default(0),
   /** Hora del SERVIDOR de la última bajada (ISO), no la del PC. */
   bajadaAt: text('bajada_at'),
+  /** PRP-029 · Fase 6: formato del recibo bajado de la web (JSON) y su huella. */
+  reciboWeb: text('recibo_web'),
+  reciboMarca: text('recibo_marca'),
+  /** PRP-029 · Fase 7: cursor de la bajada de fiados (0016). */
+  bajadaFiados: integer('bajada_fiados').notNull().default(0),
 });
 
 /**

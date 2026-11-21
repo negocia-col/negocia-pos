@@ -23,7 +23,7 @@ export function SyncIndicator({ onAbrir }: { onAbrir?: () => void }) {
   // En pantallas angostas (la mayoría de cajas) va la versión corta ("Al día",
   // "Sin internet") para no empujar las pestañas a otra fila; el texto
   // completo queda en el globo al pasar el mouse.
-  const corto = vista.texto.split(/ hace | · /)[0];
+  const corto = vista.corto;
   const contenido = (
     <>
       <span className={`h-2 w-2 shrink-0 rounded-full ${PUNTO[vista.tono]}`} />
