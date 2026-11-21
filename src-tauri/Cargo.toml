@@ -1,6 +1,6 @@
 [package]
 name = "negocia-pos"
-version = "0.2.0"
+version = "0.3.0"
 description = "NegocIA POS — Programa contable offline"
 authors = ["Yojhan Castro"]
 edition = "2021"
