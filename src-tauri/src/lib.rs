@@ -399,6 +399,18 @@ pub fn run() {
             sql: include_str!("../migrations/0015_recibo_web.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 16,
+            description: "fiados_dos_vias",
+            sql: include_str!("../migrations/0016_fiados_dos_vias.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 17,
+            description: "abonos_intentos",
+            sql: include_str!("../migrations/0017_abonos_intentos.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

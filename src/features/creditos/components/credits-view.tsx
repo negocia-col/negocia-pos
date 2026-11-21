@@ -21,16 +21,29 @@ export function CreditsView() {
     () => deudores.reduce((a, d) => a + d.saldoTotal, 0),
     [deudores]
   );
+  // PRP-029 · Fase 7: abonos de la caja y de la web que juntos superaron la deuda.
+  const totalAFavor = useMemo(() => deudores.reduce((a, d) => a + d.aFavor, 0), [deudores]);
 
   return (
     <div className="mx-auto max-w-4xl p-6">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-white">Fiados / Créditos</h2>
-        <div className="rounded-xl bg-gray-900 px-4 py-2 text-right">
-          <p className="text-xs text-gray-500">Por cobrar</p>
-          <p className="text-lg font-bold text-amber-400">{formatoCOP(totalPorCobrar)}</p>
+        <div className="flex gap-2">
+          {totalAFavor > 0 && (
+            <div className="rounded-xl bg-gray-900 px-4 py-2 text-right">
+              <p className="text-xs text-gray-500">Pagaron de más</p>
+              <p className="text-lg font-bold text-sky-300">{formatoCOP(totalAFavor)}</p>
+            </div>
+          )}
+          <div className="rounded-xl bg-gray-900 px-4 py-2 text-right">
+            <p className="text-xs text-gray-500">Por cobrar</p>
+            <p className="text-lg font-bold text-amber-400">{formatoCOP(totalPorCobrar)}</p>
+          </div>
         </div>
       </div>
+      <p className="mb-4 text-xs text-gray-500">
+        Incluye los fiados y abonos registrados en la web hasta la última sincronización.
+      </p>
 
       {cargando ? (
         <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>
@@ -62,14 +75,19 @@ export function CreditsView() {
                   <td className="px-4 py-3 text-gray-400">{fechaHora(d.desde)}</td>
                   <td className="px-4 py-3 text-center text-gray-400">{d.numCreditos}</td>
                   <td className="px-4 py-3 text-right font-semibold text-amber-400">
-                    {formatoCOP(d.saldoTotal)}
+                    {d.saldoTotal > 0 ? formatoCOP(d.saldoTotal) : '—'}
+                    {d.aFavor > 0 && (
+                      <span className="mt-0.5 block text-xs font-medium text-sky-300">
+                        pagó de más {formatoCOP(d.aFavor)}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button
                       onClick={() => setActivo(d)}
                       className="rounded-xl bg-green-600 px-3 py-1.5 text-xs font-medium text-ink hover:bg-green-500"
                     >
-                      Abonar
+                      {d.saldoTotal > 0 ? 'Abonar' : 'Ver'}
                     </button>
                   </td>
                 </tr>

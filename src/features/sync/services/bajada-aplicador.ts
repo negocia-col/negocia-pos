@@ -1,5 +1,6 @@
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import { paymentMethods } from '@/db/schema';
+import { anularFiado, fiadosDeLaBajada, type FiadoWeb } from './bajada-fiados';
 
 /**
  * PRP-029 · Fase 4: aplica en la caja UNA página de la bajada, en UNA
@@ -22,6 +23,8 @@ import { paymentMethods } from '@/db/schema';
  *   se borra si nada local lo necesita; si no, se desactiva o se deja.
  * - Todo lo que baja queda como "ya subido": nunca vuelve a subir como cambio
  *   de la caja. Vendedores no se sincronizan.
+ * - Fase 7: fiados y abonos de la web (`bajada-fiados.ts`); un fiado borrado en
+ *   la web se anula.
  */
 
 export interface ProductoWeb {
@@ -51,11 +54,15 @@ export interface FormaWeb {
 }
 export interface MovimientoWeb { id: string; product_id: string; delta: number; seq: number }
 export interface BorradoWeb {
-  tabla: 'products' | 'categories' | 'suppliers' | 'customers' | 'payment_methods';
+  tabla: 'products' | 'categories' | 'suppliers' | 'customers' | 'payment_methods' | 'credits';
   id: string;
   seq: number;
 }
-export interface CursorBajada { catalogo: number; stock: number; borrados: number; at: string | null }
+export interface CursorBajada {
+  catalogo: number; stock: number; borrados: number; at: string | null;
+  /** Fase 7: cursor de fiados. undefined = la web no lo manda (versión vieja): no se toca. */
+  fiados?: number;
+}
 
 export interface PaginaBajada {
   productos: ProductoWeb[];
@@ -65,6 +72,8 @@ export interface PaginaBajada {
   formas: FormaWeb[];
   movimientos: MovimientoWeb[];
   borrados: BorradoWeb[];
+  /** Fase 7: fiados (con sus abonos de fuera) de la web y de otras cajas. */
+  fiados?: FiadoWeb[];
   cursor: CursorBajada;
   hay_mas: boolean;
 }
@@ -235,6 +244,10 @@ function borrados(filas: BorradoWeb[]): QueryConstruible[] {
           )
         );
         break;
+      case 'credits':
+        // Fase 7: el dueño lo borró en la web → ya no se cobra.
+        qs.push(...anularFiado(d.id));
+        break;
     }
   }
   return qs;
@@ -277,14 +290,18 @@ export async function aplicarPagina(p: PaginaBajada): Promise<ResumenPagina> {
     ...productos(p.productos ?? []),
     ...borrados(p.borrados ?? []),
     ...movimientos(p.movimientos ?? []),
+    // Después de clientes y borrados: un fiado nuevo puede necesitar a su cliente.
+    ...(await fiadosDeLaBajada(p.fiados ?? [])),
     crudo(
-      'UPDATE cloud_link SET bajada_catalogo = ?, bajada_stock = ?, bajada_borrados = ?, bajada_at = ? WHERE id = 1',
-      [p.cursor.catalogo, p.cursor.stock, p.cursor.borrados, p.cursor.at]
+      'UPDATE cloud_link SET bajada_catalogo = ?, bajada_stock = ?, bajada_borrados = ?, bajada_at = ?, ' +
+        'bajada_fiados = coalesce(?, bajada_fiados) WHERE id = 1',
+      [p.cursor.catalogo, p.cursor.stock, p.cursor.borrados, p.cursor.at, p.cursor.fiados ?? null]
     ),
   ];
   await ejecutarTransaccion(qs);
   const recibidos =
     (p.productos?.length ?? 0) + (p.categorias?.length ?? 0) + (p.proveedores?.length ?? 0) +
-    (p.clientes?.length ?? 0) + (p.formas?.length ?? 0) + (p.movimientos?.length ?? 0) + (p.borrados?.length ?? 0);
+    (p.clientes?.length ?? 0) + (p.formas?.length ?? 0) + (p.movimientos?.length ?? 0) + (p.borrados?.length ?? 0) +
+    (p.fiados?.length ?? 0);
   return { recibidos, formasEnConflicto: f.conflicto };
 }

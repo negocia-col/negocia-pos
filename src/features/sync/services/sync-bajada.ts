@@ -19,6 +19,8 @@ import { aplicarRecibo, leerBloqueRecibo, sembradorHttp, type BloqueRecibo } fro
  *
  * Fase 6: la primera página manda la huella del recibo que tiene la caja y,
  * si el de la web cambió, lo trae (y la caja lo guarda o siembra el suyo).
+ *
+ * Fase 7: manda su cursor de fiados y baja fiados y abonos de la web.
  */
 
 /** Páginas por sincronización: si queda más, el motor da otra vuelta de inmediato. */
@@ -47,11 +49,15 @@ async function leerCursor(): Promise<CursorBajada> {
       stock: cloudLink.bajadaStock,
       borrados: cloudLink.bajadaBorrados,
       at: cloudLink.bajadaAt,
+      fiados: cloudLink.bajadaFiados,
     })
     .from(cloudLink)
     .limit(1);
   if (!f) throw new Error('Esta caja no está conectada a la nube.');
-  return { catalogo: f.catalogo ?? 0, stock: f.stock ?? 0, borrados: f.borrados ?? 0, at: f.at ?? null };
+  return {
+    catalogo: f.catalogo ?? 0, stock: f.stock ?? 0, borrados: f.borrados ?? 0, at: f.at ?? null,
+    fiados: f.fiados ?? 0,
+  };
 }
 
 function lista<T>(v: unknown): T[] {
@@ -67,6 +73,8 @@ function leerPagina(data: Record<string, unknown>, anterior: CursorBajada): Pagi
     stock: num(c.stock, anterior.stock),
     borrados: num(c.borrados, anterior.borrados),
     at: typeof c.at === 'string' ? c.at : null,
+    // Una web vieja no lo manda: el cursor local se queda como está.
+    fiados: typeof c.fiados === 'number' && Number.isFinite(c.fiados) && c.fiados >= 0 ? c.fiados : undefined,
   };
   return {
     productos: lista(data.productos),
@@ -76,6 +84,7 @@ function leerPagina(data: Record<string, unknown>, anterior: CursorBajada): Pagi
     formas: lista(data.formas),
     movimientos: lista(data.movimientos),
     borrados: lista(data.borrados),
+    fiados: lista(data.fiados),
     cursor,
     hay_mas: data.hay_mas === true,
   };
@@ -88,6 +97,8 @@ async function pedirPagina(token: string, cursor: CursorBajada, marcaRecibo: str
     catalogo: String(cursor.catalogo),
     stock: String(cursor.stock),
     borrados: String(cursor.borrados),
+    // Fase 7: la caja entiende fiados y abonos de la web.
+    fiados: String(cursor.fiados ?? 0),
   });
   if (cursor.at) q.set('at', cursor.at);
   // '' = la caja entiende de recibos pero nunca bajó uno (la web lo manda).
@@ -131,7 +142,8 @@ export async function bajarCambios(
     total.recibidos += r.recibidos;
     total.formasEnConflicto.push(...r.formasEnConflicto);
     op.alAvanzar?.({ fase: 'bajando', hechos: total.recibidos, total: null });
-    cursor = pagina.cursor;
+    // Si la web no mandó cursor de fiados, se conserva el que había.
+    cursor = { ...pagina.cursor, fiados: pagina.cursor.fiados ?? cursor.fiados };
     if (!pagina.hay_mas) return total;
   }
   total.pendiente = true;
