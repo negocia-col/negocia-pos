@@ -6,6 +6,8 @@ import { WEB_BASE_URL } from './link-repo';
 import { aplicarPagina, type CursorBajada, type PaginaBajada } from './bajada-aplicador';
 import { SinConexion } from '../lib/sin-conexion';
 import type { ProgresoSync } from '../lib/politica-sync';
+import { leerMarcaRecibo } from '@/features/negocio/services/recibo-repo';
+import { aplicarRecibo, leerBloqueRecibo, sembradorHttp, type BloqueRecibo } from './sync-recibo';
 
 /**
  * PRP-029 · Fase 4: la caja BAJA lo que cambió en la web (precios, productos
@@ -14,6 +16,9 @@ import type { ProgresoSync } from '../lib/politica-sync';
  *
  * Por páginas: cada página se aplica en una transacción junto con su cursor.
  * Si algo falla a mitad, lo aplicado queda y lo demás se pide la próxima vez.
+ *
+ * Fase 6: la primera página manda la huella del recibo que tiene la caja y,
+ * si el de la web cambió, lo trae (y la caja lo guarda o siembra el suyo).
  */
 
 /** Páginas por sincronización: si queda más, el motor da otra vuelta de inmediato. */
@@ -76,13 +81,17 @@ function leerPagina(data: Record<string, unknown>, anterior: CursorBajada): Pagi
   };
 }
 
-async function pedirPagina(token: string, cursor: CursorBajada): Promise<PaginaBajada & { empresa: string | null }> {
+type PaginaConEmpresa = PaginaBajada & { empresa: string | null; recibo: BloqueRecibo | null };
+
+async function pedirPagina(token: string, cursor: CursorBajada, marcaRecibo: string | null): Promise<PaginaConEmpresa> {
   const q = new URLSearchParams({
     catalogo: String(cursor.catalogo),
     stock: String(cursor.stock),
     borrados: String(cursor.borrados),
   });
   if (cursor.at) q.set('at', cursor.at);
+  // '' = la caja entiende de recibos pero nunca bajó uno (la web lo manda).
+  if (marcaRecibo !== null) q.set('recibo', marcaRecibo);
   let resp: Response;
   try {
     resp = await fetch(`${WEB_BASE_URL}/api/sync/pull?${q}`, {
@@ -98,7 +107,7 @@ async function pedirPagina(token: string, cursor: CursorBajada): Promise<PaginaB
     throw new Error(typeof data.error === 'string' ? data.error : 'No se pudieron bajar los cambios de la web.');
   }
   const empresa = typeof data.empresa === 'string' && data.empresa.trim() ? data.empresa.trim() : null;
-  return { ...leerPagina(data, cursor), empresa };
+  return { ...leerPagina(data, cursor), empresa, recibo: leerBloqueRecibo(data.recibo) };
 }
 
 /** Baja y aplica lo que cambió en la web, página por página. */
@@ -112,8 +121,12 @@ export async function bajarCambios(
   for (let i = 0; i < MAX_PAGINAS; i++) {
     // Entre páginas la pantalla respira (computador lento, cobro en curso).
     if (i > 0) await op.ceder?.();
-    const pagina = await pedirPagina(token, cursor);
+    // El recibo solo se pregunta en la primera página.
+    const marcaRecibo = i === 0 ? await leerMarcaRecibo().catch(() => null) : null;
+    const pagina = await pedirPagina(token, cursor, marcaRecibo);
     if (pagina.empresa && i === 0) await guardarNombreEmpresa(pagina.empresa).catch(() => undefined);
+    // Un recibo que no se pudo guardar o sembrar no frena la bajada: se reintenta en la próxima.
+    if (i === 0) await aplicarRecibo(pagina.recibo, sembradorHttp(token)).catch(() => undefined);
     const r = await aplicarPagina(pagina);
     total.recibidos += r.recibidos;
     total.formasEnConflicto.push(...r.formasEnConflicto);

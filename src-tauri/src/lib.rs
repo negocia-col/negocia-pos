@@ -393,6 +393,12 @@ pub fn run() {
             sql: include_str!("../migrations/0014_bajada.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 15,
+            description: "recibo_web",
+            sql: include_str!("../migrations/0015_recibo_web.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

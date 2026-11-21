@@ -1,7 +1,7 @@
 import { Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { generarReporte, type Periodo, type Reporte } from '../services/reports-repo';
-import { obtenerNegocio } from '@/features/negocio/services/business-repo';
+import { EncabezadoRecibo, useEstadoRecibo } from '@/features/negocio/components/recibo-impreso';
 import { formatoCOP, fechaHora } from '@/shared/lib/format';
 
 const PERIODOS: { id: Periodo; label: string }[] = [
@@ -39,13 +39,8 @@ export function ReportsView() {
     return ms.length > 1 || (ms.length === 1 && ms[0].nombre !== etiqueta);
   };
   const [cargando, setCargando] = useState(true);
-  const [nombreNegocio, setNombreNegocio] = useState('NegocIA POS');
-
-  useEffect(() => {
-    obtenerNegocio()
-      .then((n) => n.nombre && setNombreNegocio(n.nombre))
-      .catch(() => {});
-  }, []);
+  // Mismo encabezado y logo que el recibo (PRP-029 f6).
+  const formato = useEstadoRecibo()?.formato;
 
   useEffect(() => {
     let vivo = true;
@@ -98,7 +93,11 @@ export function ReportsView() {
         /* Documento imprimible: colores fijos (neutral), no cambian con el tema claro/oscuro. */
         <div id="reporte" className="mx-auto rounded-xl bg-[#fff] px-8 py-7 text-black">
           <div className="text-center">
-            <p className="text-lg font-bold uppercase">{nombreNegocio}</p>
+            {formato ? (
+              <EncabezadoRecibo formato={formato} />
+            ) : (
+              <p className="text-lg font-bold uppercase">NegocIA POS</p>
+            )}
             <p className="text-sm text-neutral-600">Reporte · {PERIODO_TITULO[periodo]}</p>
             <p className="mt-0.5 text-xs text-neutral-500">Generado: {fechaHora(reporte.hasta)}</p>
           </div>

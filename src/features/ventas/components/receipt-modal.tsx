@@ -1,14 +1,27 @@
 import { Check, Printer } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import type { VentaRegistrada } from '../services/sales-repo';
-import { obtenerNegocio, type Negocio } from '@/features/negocio/services/business-repo';
 import { formatoCOP, fechaHora, numeroVenta } from '@/shared/lib/format';
 import { useSerieCaja } from '@/features/sync/hooks/use-serie-caja';
+import {
+  Divisor,
+  EncabezadoRecibo,
+  PieRecibo,
+  useEstadoRecibo,
+} from '@/features/negocio/components/recibo-impreso';
+import type { FormatoRecibo } from '@/features/negocio/lib/formato-recibo';
 
 const METODO_LABEL: Record<string, string> = {
   efectivo: 'Efectivo',
   transferencia: 'Transferencia',
   credito: 'Crédito (fiado)',
+};
+
+/** Mientras se lee la base (un instante): nunca un recibo vacío. */
+const FORMATO_RESPALDO: FormatoRecibo = {
+  logo: null,
+  encabezado: [{ texto: 'NegocIA POS', estilo: 'titulo' }],
+  pie: [{ texto: '¡Gracias por su compra!', estilo: 'chico' }],
+  origen: 'local',
 };
 
 interface ReceiptModalProps {
@@ -21,18 +34,13 @@ interface ReceiptModalProps {
 }
 
 export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onClose }: ReceiptModalProps) {
-  // Formato configurable del recibo (pestaña Negocio): logo + 5 renglones
-  // arriba + 3 abajo. Se lee aquí para que TODA impresión salga igual.
-  const [negocio, setNegocio] = useState<Negocio | null>(null);
+  // PRP-029 · Fase 6: con la caja vinculada, el formato es el de la web
+  // (Ajustes → Recibo), el último que bajó; sin vincular, el de la pestaña
+  // Negocio. Mismo orden y medidas que el recibo de la web.
+  const estado = useEstadoRecibo();
+  const formato = estado?.formato ?? FORMATO_RESPALDO;
   const serie = useSerieCaja();
-  useEffect(() => {
-    obtenerNegocio().then(setNegocio).catch(() => setNegocio(null));
-  }, []);
-
-  const arriba = negocio?.recibo.arriba.filter((l) => l.trim()) ?? [];
-  const abajo = negocio?.recibo.abajo.filter((l) => l.trim()) ?? [];
-  const encabezado = arriba.length ? arriba : [negocio?.nombre || 'NegocIA POS'];
-  const despedida = abajo.length ? abajo : ['¡Gracias por su compra!'];
+  const fila = { display: 'flex', justifyContent: 'space-between', margin: '2px 0' } as const;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
@@ -50,51 +58,48 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
           id="recibo"
           className="mx-auto max-w-xs rounded-xl bg-[#fff] px-5 py-4 font-mono text-xs text-black"
         >
-          {negocio?.logo && (
-            <img src={negocio.logo} alt="" className="mx-auto mb-2 max-h-14 object-contain" />
-          )}
-          {encabezado.map((linea, i) => (
-            <p
-              key={i}
-              className={`text-center ${i === 0 ? 'text-sm font-bold uppercase' : 'text-[11px]'}`}
-            >
-              {linea}
-            </p>
-          ))}
-          <p className="mt-1 text-center text-[11px]">
+          <EncabezadoRecibo formato={formato} />
+          <div style={{ textAlign: 'center', fontSize: '10px', marginBottom: '4px' }}>
             Recibo de venta {numeroVenta(venta.consecutivo, serie)}
-          </p>
-          <div className="my-2 border-t border-dashed border-neutral-400" />
-          <p>{fechaHora(venta.fecha)}</p>
-          <p>Atendió: {vendedorNombre}</p>
-          {clienteNombre && <p>Cliente: {clienteNombre}</p>}
-          <div className="my-2 border-t border-dashed border-neutral-400" />
+          </div>
+          <Divisor />
+          <div style={{ margin: '2px 0' }}>{fechaHora(venta.fecha)}</div>
+          <div style={{ margin: '2px 0' }}>Atendió: {vendedorNombre}</div>
+          {clienteNombre && (
+            <div style={fila}>
+              <span>Cliente:</span>
+              <span>{clienteNombre}</span>
+            </div>
+          )}
+          <Divisor />
 
           {venta.items.map((it, i) => (
-            <div key={i} className="mb-1">
-              <p>{it.nombre}</p>
-              <div className="flex justify-between">
+            <div key={i}>
+              <div style={{ fontWeight: 'bold', margin: '2px 0' }}>{it.nombre}</div>
+              <div style={{ ...fila, margin: '1px 0 4px' }}>
                 <span>
-                  {it.cantidad} x {formatoCOP(it.precioUnit)}
+                  {it.cantidad} × {formatoCOP(it.precioUnit)}
                 </span>
                 <span>{formatoCOP(it.cantidad * it.precioUnit)}</span>
               </div>
             </div>
           ))}
 
-          <div className="my-2 border-t border-dashed border-neutral-400" />
-          <div className="flex justify-between text-sm font-bold">
+          <Divisor />
+          <div style={fila}>
+            <span>Pago:</span>
+            <span>{forma?.nombre ?? METODO_LABEL[venta.metodoPago] ?? venta.metodoPago}</span>
+          </div>
+          {forma?.referencia && (
+            <div style={{ fontSize: '10px', color: '#555', margin: '1px 0' }}>{forma.referencia}</div>
+          )}
+          <Divisor />
+          <div style={{ ...fila, fontWeight: 'bold', fontSize: '14px', margin: '4px 0' }}>
             <span>TOTAL</span>
             <span>{formatoCOP(venta.total)}</span>
           </div>
-          <p className="mt-1">Pago: {forma?.nombre ?? METODO_LABEL[venta.metodoPago] ?? venta.metodoPago}</p>
-          {forma?.referencia && <p className="text-[11px]">{forma.referencia}</p>}
-          <div className="my-2 border-t border-dashed border-neutral-400" />
-          {despedida.map((linea, i) => (
-            <p key={i} className="text-center text-[11px]">
-              {linea}
-            </p>
-          ))}
+          <Divisor />
+          <PieRecibo formato={formato} />
         </div>
 
         <div className="mt-4 flex gap-2">

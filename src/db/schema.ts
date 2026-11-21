@@ -261,6 +261,9 @@ export const cloudLink = sqliteTable('cloud_link', {
   bajadaBorrados: integer('bajada_borrados').notNull().default(0),
   /** Hora del SERVIDOR de la última bajada (ISO), no la del PC. */
   bajadaAt: text('bajada_at'),
+  /** PRP-029 · Fase 6: formato del recibo bajado de la web (JSON) y su huella. */
+  reciboWeb: text('recibo_web'),
+  reciboMarca: text('recibo_marca'),
 });
 
 /**
