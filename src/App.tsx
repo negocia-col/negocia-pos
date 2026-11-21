@@ -8,6 +8,7 @@ import { LicenseScreen } from '@/features/licencia/components/license-screen';
 import { obtenerEstadoLicencia, type EstadoLicencia } from '@/features/licencia/services/license-repo';
 import { respaldoAutomatico } from '@/features/respaldo/services/auto-backup';
 import { MainShell } from '@/shared/components/main-shell';
+import { motorSync } from '@/features/sync/services/motor-caja';
 
 export default function App() {
   const [dbLista, setDbLista] = useState(false);
@@ -31,6 +32,16 @@ export default function App() {
       })
       .catch((e: unknown) => setError(String(e)));
   }, [revisarSetup]);
+
+  // Sincronización automática con la nube (PRP-029 · fase 5). Vive aquí y no en
+  // la pantalla principal para seguir corriendo con la pantalla bloqueada o en
+  // el inicio de sesión. Si la caja no está conectada a la nube, no hace nada.
+  const puedeSincronizar = dbLista && necesitaSetup === false && licencia?.tipo !== 'vencida';
+  useEffect(() => {
+    if (!puedeSincronizar) return;
+    motorSync.iniciar();
+    return () => motorSync.detener();
+  }, [puedeSincronizar]);
 
   const refrescarLicencia = useCallback(() => {
     obtenerEstadoLicencia().then(setLicencia);

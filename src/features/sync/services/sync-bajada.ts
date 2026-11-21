@@ -4,6 +4,8 @@ import { cloudLink } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { WEB_BASE_URL } from './link-repo';
 import { aplicarPagina, type CursorBajada, type PaginaBajada } from './bajada-aplicador';
+import { SinConexion } from '../lib/sin-conexion';
+import type { ProgresoSync } from '../lib/politica-sync';
 
 /**
  * PRP-029 · Fase 4: la caja BAJA lo que cambió en la web (precios, productos
@@ -14,7 +16,7 @@ import { aplicarPagina, type CursorBajada, type PaginaBajada } from './bajada-ap
  * Si algo falla a mitad, lo aplicado queda y lo demás se pide la próxima vez.
  */
 
-/** Páginas por sincronización: el resto sigue en la próxima (cada ~90 s). */
+/** Páginas por sincronización: si queda más, el motor da otra vuelta de inmediato. */
 const MAX_PAGINAS = 20;
 
 /** La web todavía no tiene la bajada (versión vieja desplegada). */
@@ -88,7 +90,7 @@ async function pedirPagina(token: string, cursor: CursorBajada): Promise<PaginaB
       headers: { Authorization: `Bearer ${token}` },
     });
   } catch {
-    throw new Error('No hay internet o no se pudo contactar a NegocIA.');
+    throw new SinConexion();
   }
   if (resp.status === 404) throw new BajadaNoDisponible('La nube aún no envía cambios a la caja.');
   const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
@@ -100,15 +102,22 @@ async function pedirPagina(token: string, cursor: CursorBajada): Promise<PaginaB
 }
 
 /** Baja y aplica lo que cambió en la web, página por página. */
-export async function bajarCambios(token: string): Promise<ResultadoBajada> {
+export async function bajarCambios(
+  token: string,
+  op: { alAvanzar?: (p: ProgresoSync) => void; ceder?: () => Promise<void> } = {}
+): Promise<ResultadoBajada> {
   const total: ResultadoBajada = { recibidos: 0, pendiente: false, formasEnConflicto: [] };
   let cursor = await leerCursor();
+  op.alAvanzar?.({ fase: 'bajando', hechos: 0, total: null });
   for (let i = 0; i < MAX_PAGINAS; i++) {
+    // Entre páginas la pantalla respira (computador lento, cobro en curso).
+    if (i > 0) await op.ceder?.();
     const pagina = await pedirPagina(token, cursor);
     if (pagina.empresa && i === 0) await guardarNombreEmpresa(pagina.empresa).catch(() => undefined);
     const r = await aplicarPagina(pagina);
     total.recibidos += r.recibidos;
     total.formasEnConflicto.push(...r.formasEnConflicto);
+    op.alAvanzar?.({ fase: 'bajando', hechos: total.recibidos, total: null });
     cursor = pagina.cursor;
     if (!pagina.hay_mas) return total;
   }

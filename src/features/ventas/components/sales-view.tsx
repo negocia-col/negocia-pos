@@ -186,6 +186,8 @@ export function SalesView() {
       return;
     }
     setCobrando(true);
+    // La sincronización automática no arranca (o espera) mientras se cobra.
+    useCartStore.getState().setCobrando(true);
     try {
       const venta = await registrarVenta({
         vendedorId: vendedor?.id ?? null,
@@ -218,6 +220,7 @@ export function SalesView() {
       setAviso(String(e));
     } finally {
       setCobrando(false);
+      useCartStore.getState().setCobrando(false);
     }
   }
 
