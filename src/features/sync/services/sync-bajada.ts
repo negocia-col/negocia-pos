@@ -7,6 +7,7 @@ import { aplicarPagina, type CursorBajada, type PaginaBajada } from './bajada-ap
 import { SinConexion } from '../lib/sin-conexion';
 import type { ProgresoSync } from '../lib/politica-sync';
 import { leerMarcaRecibo } from '@/features/negocio/services/recibo-repo';
+import { guardarTipoNegocio } from '@/features/negocio/services/business-repo';
 import { aplicarRecibo, leerBloqueRecibo, sembradorHttp, type BloqueRecibo } from './sync-recibo';
 
 /**
@@ -90,7 +91,17 @@ function leerPagina(data: Record<string, unknown>, anterior: CursorBajada): Pagi
   };
 }
 
-type PaginaConEmpresa = PaginaBajada & { empresa: string | null; recibo: BloqueRecibo | null };
+type PaginaConEmpresa = PaginaBajada & {
+  empresa: string | null;
+  /** PRP-030: tipo de negocio de la empresa ('restaurant', 'store'…). null = la web no lo manda. */
+  tipoNegocio: string | null;
+  recibo: BloqueRecibo | null;
+};
+
+/** Solo un código corto en minúsculas ('restaurant'); cualquier otra cosa se ignora. */
+export function leerTipoNegocio(v: unknown): string | null {
+  return typeof v === 'string' && /^[a-z_]{1,30}$/.test(v) ? v : null;
+}
 
 async function pedirPagina(token: string, cursor: CursorBajada, marcaRecibo: string | null): Promise<PaginaConEmpresa> {
   const q = new URLSearchParams({
@@ -118,7 +129,12 @@ async function pedirPagina(token: string, cursor: CursorBajada, marcaRecibo: str
     throw new Error(typeof data.error === 'string' ? data.error : 'No se pudieron bajar los cambios de la web.');
   }
   const empresa = typeof data.empresa === 'string' && data.empresa.trim() ? data.empresa.trim() : null;
-  return { ...leerPagina(data, cursor), empresa, recibo: leerBloqueRecibo(data.recibo) };
+  return {
+    ...leerPagina(data, cursor),
+    empresa,
+    tipoNegocio: leerTipoNegocio(data.tipo_negocio),
+    recibo: leerBloqueRecibo(data.recibo),
+  };
 }
 
 /** Baja y aplica lo que cambió en la web, página por página. */
@@ -136,6 +152,7 @@ export async function bajarCambios(
     const marcaRecibo = i === 0 ? await leerMarcaRecibo().catch(() => null) : null;
     const pagina = await pedirPagina(token, cursor, marcaRecibo);
     if (pagina.empresa && i === 0) await guardarNombreEmpresa(pagina.empresa).catch(() => undefined);
+    if (pagina.tipoNegocio && i === 0) await guardarTipoNegocio(pagina.tipoNegocio).catch(() => undefined);
     // Un recibo que no se pudo guardar o sembrar no frena la bajada: se reintenta en la próxima.
     if (i === 0) await aplicarRecibo(pagina.recibo, sembradorHttp(token)).catch(() => undefined);
     const r = await aplicarPagina(pagina);

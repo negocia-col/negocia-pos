@@ -40,6 +40,8 @@ export interface ProductoWeb {
   variantes: boolean;
   catalogo_at: string;
   stock_base: number;
+  /** PRP-030: false = plato. Una web vieja no lo manda: la caja deja lo que tenía (o 1 si es nuevo). */
+  maneja_stock?: boolean;
 }
 export interface CategoriaWeb { id: string; nombre: string; catalogo_at: string }
 export interface ProveedorWeb {
@@ -178,6 +180,10 @@ async function formas(filas: FormaWeb[]): Promise<{ qs: QueryConstruible[]; conf
   return { qs, conflicto };
 }
 
+/** maneja_stock de la web → 1/0, o null si no vino (web vieja). */
+const manejaStock = (p: ProductoWeb): number | null =>
+  typeof p.maneja_stock === 'boolean' ? b(p.maneja_stock) : null;
+
 function productos(filas: ProductoWeb[]): QueryConstruible[] {
   const ahora = Math.floor(Date.now() / 1000);
   return filas.map((p) => {
@@ -187,17 +193,21 @@ function productos(filas: ProductoWeb[]): QueryConstruible[] {
     }
     return crudo(
       'INSERT INTO products (id, codigo_barras, nombre, categoria_id, proveedor_id, costo, precio, stock, stock_min, ' +
-        'activo, created_at, synced, catalogo_at) VALUES (?, ?, ?, ' +
-        '(SELECT id FROM categories WHERE id = ?), (SELECT id FROM suppliers WHERE id = ?), ?, ?, ?, ?, ?, ?, 1, ?) ' +
+        'activo, created_at, synced, catalogo_at, maneja_stock) VALUES (?, ?, ?, ' +
+        '(SELECT id FROM categories WHERE id = ?), (SELECT id FROM suppliers WHERE id = ?), ?, ?, ?, ?, ?, ?, 1, ?, ' +
+        'coalesce(?, 1)) ' +
         // El stock NO está en el SET: un producto que ya existe conserva el suyo.
         'ON CONFLICT(id) DO UPDATE SET codigo_barras = excluded.codigo_barras, nombre = excluded.nombre, ' +
         'categoria_id = excluded.categoria_id, proveedor_id = excluded.proveedor_id, costo = excluded.costo, ' +
         'precio = excluded.precio, stock_min = excluded.stock_min, activo = excluded.activo, ' +
+        // Sin maneja_stock en lo que baja (web vieja) se conserva el de la caja.
+        'maneja_stock = coalesce(?, products.maneja_stock), ' +
         'catalogo_at = excluded.catalogo_at, synced = 1 ' +
         GANA_WEB('products'),
       [
         p.id, p.codigo, p.nombre, p.categoria_id, p.proveedor_id, p.costo, p.precio,
         Math.max(0, Math.trunc(p.stock_base ?? 0)), p.minimo, b(p.activo), ahora, ms(p.catalogo_at),
+        manejaStock(p), manejaStock(p),
       ]
     );
   });

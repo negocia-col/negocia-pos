@@ -186,14 +186,19 @@ export function InventoryManager() {
                     {formatoCOP(p.precio)}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <span
-                      className={
-                        p.bajoStock ? 'font-semibold text-amber-400' : 'text-gray-300'
-                      }
-                    >
-                      {p.stock}
-                      {p.bajoStock && <AlertTriangle size={13} className="ml-1 inline" />}
-                    </span>
+                    {p.manejaStock ? (
+                      <span
+                        className={
+                          p.bajoStock ? 'font-semibold text-amber-400' : 'text-gray-300'
+                        }
+                      >
+                        {p.stock}
+                        {p.bajoStock && <AlertTriangle size={13} className="ml-1 inline" />}
+                      </span>
+                    ) : (
+                      // PRP-030: plato o servicio, no cuenta unidades.
+                      <span className="text-xs text-gray-500">Sin inventario</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">

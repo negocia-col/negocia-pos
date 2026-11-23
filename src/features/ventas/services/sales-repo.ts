@@ -1,10 +1,10 @@
-import { desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import { sales, saleItems, users, customers, products, credits } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { nombresPorId } from '@/db/consultas';
 import { calcularTotal, subtotalLinea } from '../lib/totales';
-import { exigirEntero, movimiento } from '@/features/inventario/services/movimientos';
+import { exigirEntero, movimientoSiManejaStock } from '@/features/inventario/services/movimientos';
 
 export type MetodoPago = 'efectivo' | 'transferencia' | 'credito';
 
@@ -114,12 +114,14 @@ export async function registrarVenta(
     );
     // Descuento relativo en SQL (no leer-luego-escribir): el stock nunca baja de 0.
     // El producto NO se marca para re-subir: a la nube viaja el movimiento.
+    // PRP-030: un plato (maneja_stock = 0) no descuenta ni deja movimiento; la
+    // condición va dentro de la misma sentencia.
     queries.push(
       db
         .update(products)
         .set({ stock: sql`MAX(0, ${products.stock} - ${it.cantidad})` })
-        .where(eq(products.id, it.productId)),
-      movimiento(it.productId, -it.cantidad, 'venta', saleId)
+        .where(and(eq(products.id, it.productId), eq(products.manejaStock, true))),
+      movimientoSiManejaStock(it.productId, -it.cantidad, 'venta', saleId)
     );
   }
 

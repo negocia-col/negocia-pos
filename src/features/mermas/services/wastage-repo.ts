@@ -1,9 +1,9 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion } from '@/db';
 import { wastage, products, users, syncOutbox } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { nombresPorId } from '@/db/consultas';
-import { exigirEntero, movimiento } from '@/features/inventario/services/movimientos';
+import { exigirEntero, movimientoSiManejaStock } from '@/features/inventario/services/movimientos';
 
 /** Motivos de merma sugeridos para un negocio de barrio. */
 export const MOTIVOS_MERMA = [
@@ -54,8 +54,9 @@ export async function registrarMerma(
     db
       .update(products)
       .set({ stock: sql`MAX(0, ${products.stock} - ${data.cantidad})` })
-      .where(eq(products.id, data.productId)),
-    movimiento(data.productId, -data.cantidad, 'merma', mermaId),
+      // PRP-030: la merma de un plato queda anotada pero no toca stock.
+      .where(and(eq(products.id, data.productId), eq(products.manejaStock, true))),
+    movimientoSiManejaStock(data.productId, -data.cantidad, 'merma', mermaId),
   ]);
 }
 
@@ -92,9 +93,9 @@ export async function borrarMerma(id: string): Promise<void> {
     db
       .update(products)
       .set({ stock: sql`${products.stock} + ${merma.cantidad}` })
-      .where(eq(products.id, merma.productId)),
+      .where(and(eq(products.id, merma.productId), eq(products.manejaStock, true))),
     // Corregir la merma repone: movimiento positivo con el mismo motivo y referencia.
-    movimiento(merma.productId, merma.cantidad, 'merma', id),
+    movimientoSiManejaStock(merma.productId, merma.cantidad, 'merma', id),
     db.insert(syncOutbox).values({
       id: newId(),
       tabla: 'wastage',

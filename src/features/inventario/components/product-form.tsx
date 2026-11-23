@@ -37,6 +37,8 @@ export function ProductForm({
   const [precio, setPrecio] = useState(producto ? String(producto.precio) : '');
   const [stock, setStock] = useState(producto ? String(producto.stock) : '');
   const [stockMin, setStockMin] = useState(producto ? String(producto.stockMin) : '');
+  // PRP-030: apagado = plato o servicio (se vende sin contar unidades).
+  const [manejaStock, setManejaStock] = useState(producto?.manejaStock ?? true);
   const [cats, setCats] = useState(categorias);
   const [provs, setProvs] = useState(proveedores);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +62,7 @@ export function ProductForm({
       precio: num(precio),
       stock: num(stock),
       stockMin: num(stockMin),
+      manejaStock,
     };
     try {
       if (esNuevo) await crearProducto(data);
@@ -118,27 +121,44 @@ export function ProductForm({
             </Campo>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Campo label="Stock actual">
-              <input
-                value={stock}
-                // Unidades enteras: la nube guarda el stock sin decimales.
-                onChange={(e) => setStock(e.target.value.replace(/[^\d]/g, ''))}
-                inputMode="numeric"
-                placeholder="0"
-                className={inputCls}
-              />
-            </Campo>
-            <Campo label="Stock mínimo (alerta)">
-              <input
-                value={stockMin}
-                onChange={(e) => setStockMin(e.target.value)}
-                inputMode="decimal"
-                placeholder="0"
-                className={inputCls}
-              />
-            </Campo>
-          </div>
+          <label className="flex cursor-pointer items-center justify-between rounded-xl bg-gray-800 px-4 py-2.5">
+            <span className="flex flex-col">
+              <span className="text-sm text-white">Maneja inventario</span>
+              <span className="text-xs text-gray-400">
+                {manejaStock ? 'Cuenta unidades y avisa cuando se acaba.' : 'Se vende sin contar unidades (p. ej. un plato).'}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={manejaStock}
+              onChange={(e) => setManejaStock(e.target.checked)}
+              className="h-5 w-5 accent-green-500"
+            />
+          </label>
+
+          {manejaStock && (
+            <div className="grid grid-cols-2 gap-3">
+              <Campo label="Stock actual">
+                <input
+                  value={stock}
+                  // Unidades enteras: la nube guarda el stock sin decimales.
+                  onChange={(e) => setStock(e.target.value.replace(/[^\d]/g, ''))}
+                  inputMode="numeric"
+                  placeholder="0"
+                  className={inputCls}
+                />
+              </Campo>
+              <Campo label="Stock mínimo (alerta)">
+                <input
+                  value={stockMin}
+                  onChange={(e) => setStockMin(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="0"
+                  className={inputCls}
+                />
+              </Campo>
+            </div>
+          )}
 
           <SelectConAgregar
             label="Categoría"

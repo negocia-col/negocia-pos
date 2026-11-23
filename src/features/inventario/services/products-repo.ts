@@ -17,6 +17,8 @@ export interface Producto {
   stock: number;
   stockMin: number;
   activo: boolean;
+  /** PRP-030: false = plato (no lleva inventario: no descuenta ni alerta). */
+  manejaStock: boolean;
   /** true cuando el stock cayó al mínimo o por debajo (alerta de reposición). */
   bajoStock: boolean;
 }
@@ -30,12 +32,15 @@ export interface DatosProducto {
   precio: number;
   stock: number;
   stockMin: number;
+  /** PRP-030: lleva inventario. Por defecto sí (lo de siempre). */
+  manejaStock?: boolean;
 }
 
 type ProductRow = typeof products.$inferSelect;
 
-function esBajoStock(stock: number, stockMin: number): boolean {
-  return stock <= stockMin;
+function esBajoStock(stock: number, stockMin: number, manejaStock: boolean): boolean {
+  // Un plato no tiene stock que reponer: nunca alerta.
+  return manejaStock && stock <= stockMin;
 }
 
 /** Construye mapas id→nombre para cruzar categorías y proveedores en memoria. */
@@ -72,7 +77,8 @@ function toProducto(
     stock: row.stock,
     stockMin: row.stockMin,
     activo: row.activo,
-    bajoStock: esBajoStock(row.stock, row.stockMin),
+    manejaStock: row.manejaStock,
+    bajoStock: esBajoStock(row.stock, row.stockMin, row.manejaStock),
   };
 }
 
@@ -114,15 +120,18 @@ function normalizar(data: DatosProducto) {
     if (!permitirCero && v <= 0) throw new Error(`${etiqueta} debe ser mayor a cero.`);
     return v;
   };
+  const manejaStock = data.manejaStock ?? true;
   return {
     nombre,
+    manejaStock,
     codigoBarras: data.codigoBarras?.trim() || null,
     categoriaId: data.categoriaId || null,
     proveedorId: data.proveedorId || null,
     costo: num(data.costo, 'El costo', true),
     precio: num(data.precio, 'El precio', false),
     // La web guarda el stock en unidades enteras: la caja también.
-    stock: exigirEntero(num(data.stock, 'El stock', true), 'El stock'),
+    // Un plato no lleva inventario: su stock no se toca (se ignora lo que venga).
+    stock: manejaStock ? exigirEntero(num(data.stock, 'El stock', true), 'El stock') : 0,
     stockMin: num(data.stockMin, 'El stock mínimo', true),
   };
 }
@@ -172,13 +181,17 @@ export async function editarProducto(id: string, data: DatosProducto): Promise<v
     AND ${products.proveedorId} IS ${datos.proveedorId}
     AND ${products.costo} IS ${datos.costo}
     AND ${products.precio} IS ${datos.precio}
-    AND ${products.stockMin} IS ${datos.stockMin})`;
+    AND ${products.stockMin} IS ${datos.stockMin}
+    AND ${products.manejaStock} IS ${datos.manejaStock ? 1 : 0})`;
+  // PRP-030: con el inventario apagado el stock se deja como está (sin ajuste
+  // que suba a la nube); solo se guarda el resto del producto.
+  const { stock, ...resto } = datos;
   await ejecutarTransaccion([
-    movimientoHacia(id, datos.stock, 'ajuste', 'edicion'),
+    ...(datos.manejaStock ? [movimientoHacia(id, stock, 'ajuste', 'edicion')] : []),
     db
       .update(products)
       .set({
-        ...datos,
+        ...(datos.manejaStock ? datos : resto),
         synced: sql`CASE WHEN ${mismoCatalogo} THEN ${products.synced} ELSE 0 END`,
         // La marca de catálogo solo se mueve si cambió el catálogo (nunca por stock).
         catalogoAt: sql`CASE WHEN ${mismoCatalogo} THEN ${products.catalogoAt} ELSE ${Date.now()} END`,
