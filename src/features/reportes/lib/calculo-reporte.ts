@@ -14,6 +14,8 @@ export interface FilasReporte {
   gastos: { fecha: Date; categoria: string; monto: number }[];
   productos: {
     id: string; costo: number; precio: number; stock: number; stockMin: number; activo: boolean;
+    /** PRP-030: false = plato (no cuenta en el inventario ni en bajo stock). Sin el dato = sí maneja. */
+    manejaStock?: boolean;
   }[];
   creditos: { id: string; clienteId: string; saleId: string | null; saldo: number; estado: string }[];
   abonos: { creditId: string; fecha: Date; monto: number }[];
@@ -165,6 +167,7 @@ export function calcularReporte(f: FilasReporte, desde: Date | null): ResultadoR
 
   const gastos = agregarGastos(gastosRows);
   const activos = f.productos.filter((p) => p.activo);
+  const conInventario = activos.filter((p) => p.manejaStock !== false);
   const conSaldo = f.creditos.filter((c) => c.estado === 'activo' && c.saldo > 0);
 
   return {
@@ -175,10 +178,10 @@ export function calcularReporte(f: FilasReporte, desde: Date | null): ResultadoR
     gastos,
     utilidadNeta: gananciaBruta - gastos.total,
     inventario: {
-      valorCosto: activos.reduce((a, p) => a + p.stock * p.costo, 0),
-      valorVenta: activos.reduce((a, p) => a + p.stock * p.precio, 0),
+      valorCosto: conInventario.reduce((a, p) => a + p.stock * p.costo, 0),
+      valorVenta: conInventario.reduce((a, p) => a + p.stock * p.precio, 0),
       numProductos: activos.length,
-      bajoStock: activos.filter((p) => p.stock <= p.stockMin).length,
+      bajoStock: conInventario.filter((p) => p.stock <= p.stockMin).length,
     },
     creditos: {
       porCobrar: conSaldo.reduce((a, c) => a + c.saldo, 0),

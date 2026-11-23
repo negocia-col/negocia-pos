@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PaymentMethodsManager } from './payment-methods-manager';
-import { obtenerNegocio, guardarNegocio, type Negocio } from '../services/business-repo';
+import { obtenerNegocio, guardarNegocio, TIPOS_NEGOCIO_CAJA, type Negocio } from '../services/business-repo';
 import { formatoDesdeLocal } from '../lib/formato-recibo';
 import { useEstadoRecibo } from './recibo-impreso';
 import { ReciboEditable, ReciboSoloLectura, VistaPreviaRecibo } from './recibo-seccion';
@@ -110,6 +110,22 @@ export function BusinessView() {
                   className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
                 />
               </Campo>
+              {/* PRP-030: vinculada a la nube, el tipo lo manda la web. */}
+              {!vinculada && (
+                <Campo etiqueta="Tipo de negocio">
+                  <select
+                    value={negocio.tipoNegocio}
+                    onChange={(e) => set({ tipoNegocio: e.target.value })}
+                    className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                  >
+                    {TIPOS_NEGOCIO_CAJA.map((t) => (
+                      <option key={t.valor} value={t.valor}>
+                        {t.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+              )}
             </div>
           </section>
 

@@ -98,6 +98,8 @@ export function SalesView() {
 
   /** Stock disponible descontando lo que ya está en el carrito. */
   function disponible(p: Producto): number {
+    // PRP-030: un plato no se agota (no maneja inventario).
+    if (!p.manejaStock) return Infinity;
     const enCarrito = carrito.find((it) => it.productId === p.id)?.cantidad ?? 0;
     return p.stock - enCarrito;
   }
@@ -153,7 +155,7 @@ export function SalesView() {
     if (delta > 0) {
       const p = productos.find((x) => x.id === productId);
       const actual = carrito.find((it) => it.productId === productId)?.cantidad ?? 0;
-      if (p && actual + delta > p.stock) {
+      if (p && p.manejaStock && actual + delta > p.stock) {
         setAviso(`De "${p.nombre}" solo quedan ${p.stock}.`);
         return;
       }
@@ -211,7 +213,7 @@ export function SalesView() {
       setProductos((prev) =>
         prev.map((p) => {
           const item = vendido.find((it) => it.productId === p.id);
-          if (!item) return p;
+          if (!item || !p.manejaStock) return p;
           const stock = Math.max(0, p.stock - item.cantidad);
           return { ...p, stock, bajoStock: stock <= p.stockMin };
         })
@@ -401,7 +403,7 @@ function ProductoCard({
       <p className="line-clamp-2 text-sm font-medium text-white">{producto.nombre}</p>
       <p className="mt-1 text-base font-semibold text-green-400">{formatoCOP(producto.precio)}</p>
       <p className={`mt-0.5 text-xs ${producto.bajoStock ? 'text-amber-400' : 'text-gray-500'}`}>
-        {agotado ? 'Sin stock' : `Stock: ${disponible}`}
+        {!producto.manejaStock ? '\u00a0' : agotado ? 'Sin stock' : `Stock: ${disponible}`}
       </p>
     </button>
   );

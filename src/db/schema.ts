@@ -13,6 +13,8 @@ export const business = sqliteTable('business', {
   telefono: text('telefono'),
   logoUrl: text('logo_url'),
   reciboConfig: text('recibo_config'),
+  /** PRP-030 (0018): 'store' (tienda) | 'restaurant' | lo que mande la web. */
+  tipoNegocio: text('tipo_negocio').notNull().default('store'),
 });
 
 export const users = sqliteTable('users', {
@@ -59,6 +61,8 @@ export const products = sqliteTable('products', {
   /** Marca de cambio de catálogo, ms (0014). "Gana el último cambio" con la web. */
   catalogoAt: integer('catalogo_at', { mode: 'timestamp_ms' }),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+  /** PRP-030 (0018): false = plato; se vende sin descontar stock ni alertar. */
+  manejaStock: integer('maneja_stock', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const customers = sqliteTable('customers', {

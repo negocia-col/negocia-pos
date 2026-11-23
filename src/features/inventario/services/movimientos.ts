@@ -69,3 +69,26 @@ export function movimientoHacia(
     }),
   };
 }
+
+/**
+ * PRP-030: igual que `movimiento`, pero SOLO si el producto maneja inventario.
+ * Un plato (maneja_stock = 0) no deja movimiento: la nube no le toca el stock.
+ * La condición va en la misma sentencia (no se lee antes en JS).
+ */
+export function movimientoSiManejaStock(
+  productId: string,
+  delta: number,
+  motivo: MotivoStock,
+  referencia: string | null
+): QueryConstruible {
+  // Mismo formato de fecha que guarda Drizzle en columnas `timestamp`: segundos Unix.
+  const fecha = Math.floor(Date.now() / 1000);
+  return {
+    toSQL: () => ({
+      sql:
+        'INSERT INTO stock_movements (id, product_id, delta, motivo, referencia, fecha, synced, intentos) ' +
+        'SELECT ?, id, ?, ?, ?, ?, 0, 0 FROM products WHERE id = ? AND maneja_stock = 1',
+      params: [newId(), delta, motivo, referencia, fecha, productId],
+    }),
+  };
+}

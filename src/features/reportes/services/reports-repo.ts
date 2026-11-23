@@ -129,7 +129,7 @@ async function cargarFilas(desde: Date | null): Promise<FilasReporte> {
     }).from(returns).where(rango(returns.fecha)),
     db.select({
       id: products.id, costo: products.costo, precio: products.precio, stock: products.stock,
-      stockMin: products.stockMin, activo: products.activo,
+      stockMin: products.stockMin, activo: products.activo, manejaStock: products.manejaStock,
     }).from(products),
     db.select({ id: paymentMethods.id, nombre: paymentMethods.nombre }).from(paymentMethods),
   ]);

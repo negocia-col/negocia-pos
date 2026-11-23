@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { getDb } from '@/db';
+import { getDb, ejecutarTransaccion } from '@/db';
 import { business } from '@/db/schema';
 
 /** Renglones editables del recibo: 5 de encabezado y 3 de pie. */
@@ -16,7 +16,15 @@ export interface Negocio {
   /** Logo como data-URL base64 (viaja dentro de la base → sobrevive respaldos). */
   logo: string | null;
   recibo: ConfigRecibo;
+  /** PRP-030: 'store' (tienda) | 'restaurant' | lo que mande la web ('bakery'…). */
+  tipoNegocio: string;
 }
+
+/** Tipos que se eligen en la caja sin vincular. Vinculada, el tipo lo manda la web. */
+export const TIPOS_NEGOCIO_CAJA = [
+  { valor: 'store', nombre: 'Tienda' },
+  { valor: 'restaurant', nombre: 'Restaurante' },
+] as const;
 
 export const RENGLONES_ARRIBA = 5;
 export const RENGLONES_ABAJO = 3;
@@ -51,6 +59,7 @@ export async function obtenerNegocio(): Promise<Negocio> {
       telefono: null,
       logo: null,
       recibo: normalizarRecibo(null),
+      tipoNegocio: 'store',
     };
   }
   let recibo: ConfigRecibo = RECIBO_VACIO;
@@ -66,6 +75,7 @@ export async function obtenerNegocio(): Promise<Negocio> {
     telefono: f.telefono,
     logo: f.logoUrl,
     recibo,
+    tipoNegocio: f.tipoNegocio,
   };
 }
 
@@ -79,6 +89,7 @@ export async function guardarNegocio(n: Negocio): Promise<void> {
     telefono: n.telefono?.trim() || null,
     logoUrl: n.logo,
     reciboConfig: JSON.stringify(normalizarRecibo(n.recibo)),
+    tipoNegocio: n.tipoNegocio || 'store',
   };
   const filas = await db.select().from(business).limit(1);
   if (filas[0]) {
@@ -86,4 +97,22 @@ export async function guardarNegocio(n: Negocio): Promise<void> {
   } else {
     await db.insert(business).values(valores);
   }
+}
+
+/**
+ * PRP-030: guarda el tipo de negocio que manda la web (bajada). Si la caja aún
+ * no tiene la fila del negocio, la crea con el nombre por defecto ('Mi Negocio'
+ * no entra al recibo ni lo siembra en la web). Una sola transacción, sin leer antes.
+ */
+export async function guardarTipoNegocio(tipo: string): Promise<void> {
+  const db = getDb();
+  await ejecutarTransaccion([
+    {
+      toSQL: () => ({
+        sql: "INSERT INTO business (nombre, tipo_negocio) SELECT 'Mi Negocio', ? WHERE NOT EXISTS (SELECT 1 FROM business)",
+        params: [tipo],
+      }),
+    },
+    db.update(business).set({ tipoNegocio: tipo }),
+  ]);
 }

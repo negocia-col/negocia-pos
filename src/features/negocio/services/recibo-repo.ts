@@ -32,6 +32,7 @@ const NEGOCIO_VACIO: Negocio = {
   telefono: null,
   logo: null,
   recibo: { arriba: [], abajo: [] },
+  tipoNegocio: 'store',
 };
 
 async function leerVinculo(): Promise<{ web: ReciboWeb | null; empresa: string | null } | null> {

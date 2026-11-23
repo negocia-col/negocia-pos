@@ -92,7 +92,7 @@ export function WastageView() {
             <option value="">Elige un producto…</option>
             {productos.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.nombre} (stock {p.stock})
+                {p.nombre}{p.manejaStock ? ` (stock ${p.stock})` : ''}
               </option>
             ))}
           </select>

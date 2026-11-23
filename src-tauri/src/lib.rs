@@ -411,6 +411,12 @@ pub fn run() {
             sql: include_str!("../migrations/0017_abonos_intentos.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 18,
+            description: "restaurante",
+            sql: include_str!("../migrations/0018_restaurante.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

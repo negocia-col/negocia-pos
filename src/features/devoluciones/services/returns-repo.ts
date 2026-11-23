@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import { returns, saleItems, products, credits } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
@@ -6,7 +6,7 @@ import { nombresPorId } from '@/db/consultas';
 import { subtotalLinea } from '@/features/ventas/lib/totales';
 import { calcularTopes, validarDevolucion } from '../lib/tope-devolucion';
 import { calcularAjusteCredito } from '../lib/ajuste-credito';
-import { exigirEntero, movimiento } from '@/features/inventario/services/movimientos';
+import { exigirEntero, movimientoSiManejaStock } from '@/features/inventario/services/movimientos';
 import { recalcularSaldo } from '@/features/creditos/services/saldo-sql';
 
 /** Una línea de una venta con cuánto se puede aún devolver. */
@@ -89,8 +89,9 @@ export async function registrarDevolucion(
         .update(products)
         // A la nube viaja el movimiento, no el producto.
         .set({ stock: sql`${products.stock} + ${it.cantidad}` })
-        .where(eq(products.id, it.productId)),
-      movimiento(it.productId, it.cantidad, 'devolucion', returnId)
+        // PRP-030: un plato devuelto no vuelve al inventario (no lo maneja).
+        .where(and(eq(products.id, it.productId), eq(products.manejaStock, true))),
+      movimientoSiManejaStock(it.productId, it.cantidad, 'devolucion', returnId)
     );
   }
 
