@@ -56,6 +56,7 @@ export async function crearVendedor(data: NuevoVendedor): Promise<Vendedor> {
     rol: data.rol,
     activo: true,
     createdAt: new Date(),
+    tipoDomiciliario: null,
   };
   await db.insert(users).values(row);
   return toVendedor(row);

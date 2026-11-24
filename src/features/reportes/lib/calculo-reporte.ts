@@ -2,12 +2,15 @@
 import type {
   Reporte, ReporteVentas, ReporteGastos, ReporteDevoluciones, ReporteIngresos,
 } from '../services/reports-repo';
+import { valorDelNegocio } from '@/features/domicilios/lib/domicilios';
 
 /** Filas ya cargadas de la base, con solo las columnas que usa el cálculo. */
 export interface FilasReporte {
   ventas: {
     id: string; fecha: Date; total: number; metodoPago: string;
     metodoPagoId?: string | null; metodoTipo?: string | null;
+    /** PRP-033: domicilio. Su valor va aparte del total; suma solo si es del negocio. */
+    canal?: string | null; valorDomicilio?: number | null; valorDomicilioDe?: string | null;
   }[];
   /** `costoUnit`: costo del producto al vender; null en datos viejos (cae al costo actual). */
   items: { saleId: string; productId: string; cantidad: number; precioUnit: number; costoUnit?: number | null }[];
@@ -39,11 +42,22 @@ export function tipoDeVenta(v: { metodoPago: string; metodoTipo?: string | null 
 /** Contado = todo lo que no es fiado. */
 const esContadoTipo = (tipo: string) => tipo !== 'fiado';
 
+type FilaDomicilio = { canal?: string | null; valorDomicilio?: number | null; valorDomicilioDe?: string | null };
+
+/** PRP-033: cuántos domicilios y de quién es su valor (el total de la fila ya trae el del negocio). */
+function resumenDomicilios(rows: FilaDomicilio[]): ReporteVentas['domicilios'] {
+  const doms = rows.filter((v) => v.canal === 'domicilio');
+  const delNegocio = doms.reduce((a, v) => a + valorDelNegocio(v), 0);
+  const todo = doms.reduce((a, v) => a + (v.valorDomicilio ?? 0), 0);
+  return { cantidad: doms.length, delNegocio, deDomiciliarios: todo - delNegocio };
+}
+
 export function agregarVentas(
-  rows: { total: number; metodoPago: string; metodoNombre?: string | null; metodoTipo?: string | null }[],
+  rows: ({ total: number; metodoPago: string; metodoNombre?: string | null; metodoTipo?: string | null } & FilaDomicilio)[],
 ): ReporteVentas {
   const r: ReporteVentas = {
     total: 0, numVentas: rows.length, efectivo: 0, transferencia: 0, tarjeta: 0, credito: 0, porMetodo: [],
+    domicilios: { cantidad: 0, delNegocio: 0, deDomiciliarios: 0 },
   };
 
   // Las ventas anteriores al catálogo no tienen forma de cobro: se agrupan por
@@ -61,6 +75,7 @@ export function agregarVentas(
     porNombre.set(nombre, acc);
   }
   r.porMetodo = [...porNombre.values()].sort((a, b) => b.total - a.total);
+  r.domicilios = resumenDomicilios(rows);
   for (const v of rows) {
     r.total += v.total;
     const tipo = tipoDeVenta(v);
@@ -95,8 +110,12 @@ export function calcularReporte(f: FilasReporte, desde: Date | null): ResultadoR
   // El nombre de cada forma de cobro, para desglosar el reporte por método y no
   // solo por tipo: con varios Nequi o varias cuentas hay que poder cuadrar cada una.
   const nombreForma = new Map(f.formasPago.map((x) => [x.id, x.nombre]));
+  // PRP-033: el valor del domicilio de un domiciliario FIJO es venta del negocio
+  // (costo 0): suma al total de su venta, a lo cobrado y a la ganancia. El de un
+  // externo es del domiciliario: no suma en nada.
   const ventasRows = f.ventas.filter((v) => enRango(v.fecha)).map((v) => ({
     ...v,
+    total: v.total + valorDelNegocio(v),
     metodoNombre: v.metodoPagoId ? nombreForma.get(v.metodoPagoId) ?? null : null,
   }));
   const gastosRows = f.gastos.filter((g) => enRango(g.fecha));
@@ -120,7 +139,8 @@ export function calcularReporte(f: FilasReporte, desde: Date | null): ResultadoR
   const ingresoContado = ventasContadoRango.reduce((a, v) => a + v.total, 0);
   const gananciaContado = f.items
     .filter((it) => saleIdsContadoRango.has(it.saleId))
-    .reduce((a, it) => a + (it.precioUnit - costoDeLinea(it)) * it.cantidad, 0);
+    .reduce((a, it) => a + (it.precioUnit - costoDeLinea(it)) * it.cantidad, 0)
+    + ventasContadoRango.reduce((a, v) => a + valorDelNegocio(v), 0);
 
   // ABONOS de fiado del periodo: dinero que entra. Su ganancia se prorratea por el margen de la venta.
   const creditoPorId = new Map(f.creditos.map((c) => [c.id, c]));

@@ -450,6 +450,12 @@ pub fn run() {
             sql: include_str!("../migrations/0023_insumos.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 24,
+            description: "domicilios",
+            sql: include_str!("../migrations/0024_domicilios.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

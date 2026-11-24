@@ -34,6 +34,8 @@ export interface DatosComanda {
   mesero: string | null;
   fecha: Date;
   platos: PlatoComanda[];
+  /** PRP-033: "Tomó" en un domicilio (por defecto "Mesero"). */
+  etiquetaMesero?: string;
   /** Solo 'anulado': por qué y quién lo autorizó. */
   motivo?: string | null;
   autorizo?: string | null;
@@ -92,7 +94,7 @@ export function armarComanda(d: DatosComanda): string {
   if (d.platos.length === 0) throw new Error('Una comanda necesita al menos un plato.');
   const renglones = [
     `${MARCA_GRANDE}${encabezadoComanda(d.tipo, d.mesa)}`,
-    `Mesero: ${d.mesero ? unRenglon(d.mesero) : '—'}`,
+    `${d.etiquetaMesero ?? 'Mesero'}: ${d.mesero ? unRenglon(d.mesero) : '—'}`,
     `Hora: ${horaColombia(d.fecha)}`,
     RAYA,
     ...d.platos.flatMap((p) => [...renglonesPlato(p), RAYA]),

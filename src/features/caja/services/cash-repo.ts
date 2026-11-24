@@ -5,6 +5,7 @@ import { cashBase, cashCounts, sales, saleItems, expenses, creditPayments, retur
 import { newId } from '@/shared/lib/id';
 import { esHoy, inicioDeHoy } from '@/shared/lib/fechas';
 import { calcularEfectivoEsperado } from '../lib/efectivo-esperado';
+import { domiciliosEnCaja } from '@/features/domicilios/services/cuadre-repo';
 
 /** Estado de la base de caja: el valor recurrente y el que aplica hoy. */
 export interface EstadoCaja {
@@ -26,7 +27,9 @@ export interface ResumenCaja extends EstadoCaja {
   devolucionesHoy: number;
   /** PRP-030: propinas en efectivo de hoy (en el cajón, aparte de las ventas). */
   propinasEfectivoHoy: number;
-  /** baseHoy + ventas en efectivo + propinas en efectivo + abonos − gastos − devoluciones del día. */
+  /** PRP-033: entregado en cuadres de domiciliarios hoy − bases que salieron hoy (ver cuadre-repo.ts). */
+  domiciliosHoy: number;
+  /** baseHoy + ventas en efectivo + propinas + abonos + domicilios − gastos − devoluciones del día. */
   efectivoEsperado: number;
 }
 
@@ -44,17 +47,18 @@ export async function obtenerEstadoCaja(): Promise<EstadoCaja> {
   };
 }
 
-/** Calcula cuánto efectivo debería haber en caja ahora mismo. */
-export async function resumenCajaHoy(): Promise<ResumenCaja> {
+/**
+ * Movimientos de HOY. Las devoluciones de hoy pueden ser de ventas anteriores:
+ * de esas se traen la venta (cómo se pagó) y sus líneas (a qué precio) por id.
+ */
+async function movimientosDeHoy(inicio: Date) {
   const db = getDb();
-  const estado = await obtenerEstadoCaja();
-  const ahora = new Date();
-  const inicio = inicioDeHoy(ahora);
-  // Solo lo de HOY. Las devoluciones de hoy pueden ser de ventas anteriores: de esas
-  // se traen la venta (cómo se pagó) y sus líneas (a qué precio) por id.
-  const [ventasHoy, gastos, abonos, devoluciones] = await Promise.all([
+  return Promise.all([
     db
-      .select({ id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total, propina: sales.propina })
+      .select({
+        id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total, propina: sales.propina,
+        canal: sales.canal,
+      })
       .from(sales)
       .where(gte(sales.fecha, inicio)),
     db.select({ fecha: expenses.fecha, monto: expenses.monto }).from(expenses).where(gte(expenses.fecha, inicio)),
@@ -73,7 +77,17 @@ export async function resumenCajaHoy(): Promise<ResumenCaja> {
       })
       .from(returns)
       .where(gte(returns.fecha, inicio)),
+    // PRP-033: cuadres de domiciliarios y bases que salieron hoy.
+    domiciliosEnCaja(inicio),
   ]);
+}
+
+/** Calcula cuánto efectivo debería haber en caja ahora mismo. */
+export async function resumenCajaHoy(): Promise<ResumenCaja> {
+  const db = getDb();
+  const estado = await obtenerEstadoCaja();
+  const ahora = new Date();
+  const [ventasHoy, gastos, abonos, devoluciones, domicilios] = await movimientosDeHoy(inicioDeHoy(ahora));
 
   const idsDevueltos = [...new Set(devoluciones.map((d) => d.saleId))];
   const yaCargadas = new Set(ventasHoy.map((v) => v.id));
@@ -103,6 +117,7 @@ export async function resumenCajaHoy(): Promise<ResumenCaja> {
     gastos,
     devoluciones,
     lineas,
+    domicilios,
     hoy: ahora,
   });
   return { ...estado, ...totales };
@@ -181,6 +196,7 @@ export async function registrarArqueo(
     abonos: resumen.abonosEfectivoHoy,
     devoluciones: resumen.devolucionesHoy,
     propinas: resumen.propinasEfectivoHoy,
+    domicilios: resumen.domiciliosHoy,
     gastos: resumen.gastosHoy,
     esperado: resumen.efectivoEsperado,
     contado,
