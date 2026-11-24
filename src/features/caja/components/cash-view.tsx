@@ -11,6 +11,8 @@ import {
 } from '../services/cash-repo';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { formatoCOP, fechaHora } from '@/shared/lib/format';
+import { useEsRestaurante } from '@/features/negocio/store/tipo-negocio-store';
+import { ResumenCocinaHoy } from '@/features/restaurante/components/resumen-cocina';
 
 /** Texto y color del cuadre según la diferencia (contado − esperado). */
 function cuadre(dif: number): { texto: string; clase: string } {
@@ -21,6 +23,7 @@ function cuadre(dif: number): { texto: string; clase: string } {
 
 export function CashView() {
   const vendedor = useAuthStore((s) => s.vendedorActivo);
+  const esRestaurante = useEsRestaurante();
   const [resumen, setResumen] = useState<ResumenCaja | null>(null);
   const [cargando, setCargando] = useState(true);
   const [baseHoyInput, setBaseHoyInput] = useState('');
@@ -128,6 +131,13 @@ export function CashView() {
       </div>
 
       {msg && <p className="mt-3 text-sm text-green-400">{msg}</p>}
+
+      {/* PRP-030 f6: cuánto costó la cocina hoy frente a lo vendido. */}
+      {esRestaurante && (
+        <div className="mt-5">
+          <ResumenCocinaHoy />
+        </div>
+      )}
 
       {/* Arqueo / cierre de caja */}
       <div className="mt-5 rounded-xl border border-gray-800 bg-gray-900 p-4">

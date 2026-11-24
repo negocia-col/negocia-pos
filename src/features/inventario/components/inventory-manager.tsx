@@ -14,6 +14,8 @@ import { formatoCOP } from '@/shared/lib/format';
 import { ProductForm } from './product-form';
 import { CategoriesManager } from './categories-manager';
 import { SuppliersManager } from './suppliers-manager';
+import { useEsRestaurante } from '@/features/negocio/store/tipo-negocio-store';
+import { costoPorUnidad, formatoCantidad } from '../lib/unidades';
 
 type Edicion = Producto | 'nuevo' | null;
 
@@ -29,6 +31,10 @@ export function InventoryManager() {
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [sinCoincidencia, setSinCoincidencia] = useState<string | null>(null);
   const [gestor, setGestor] = useState<'categorias' | 'proveedores' | null>(null);
+  // PRP-030 f6: en restaurante el inventario se parte en Carta e Insumos.
+  const esRestaurante = useEsRestaurante();
+  const [pestana, setPestana] = useState<'carta' | 'insumos'>('carta');
+  const verInsumos = esRestaurante && pestana === 'insumos';
 
   async function recargar() {
     const [p, c, s] = await Promise.all([
@@ -45,14 +51,20 @@ export function InventoryManager() {
     recargar();
   }, [verInactivos]);
 
+  // Fuera de restaurante se ve todo junto (un insumo suelto no se esconde).
+  const deLaPestana = useMemo(
+    () => (esRestaurante ? productos.filter((p) => p.esInsumo === verInsumos) : productos),
+    [productos, esRestaurante, verInsumos]
+  );
+
   const bajoStock = useMemo(
-    () => productos.filter((p) => p.activo && p.bajoStock).length,
-    [productos]
+    () => deLaPestana.filter((p) => p.activo && p.bajoStock).length,
+    [deLaPestana]
   );
 
   const visibles = useMemo(() => {
     const q = filtro.trim().toLowerCase();
-    return productos.filter((p) => {
+    return deLaPestana.filter((p) => {
       if (soloStockBajo && !p.bajoStock) return false;
       if (!q) return true;
       return (
@@ -60,13 +72,14 @@ export function InventoryManager() {
         (p.codigoBarras?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [productos, filtro, soloStockBajo]);
+  }, [deLaPestana, filtro, soloStockBajo]);
 
   /** Enter del lector USB: lookup exacto. Encontrado → resaltar; sin match → ofrecer crear. */
   async function alEscanear(codigo: string) {
     setSinCoincidencia(null);
     const encontrado = await buscarPorCodigoBarras(codigo);
     if (encontrado) {
+      if (esRestaurante) setPestana(encontrado.esInsumo ? 'insumos' : 'carta');
       setResaltado(encontrado.id);
       setFiltro('');
       setTimeout(() => setResaltado(null), 2500);
@@ -105,10 +118,26 @@ export function InventoryManager() {
             }}
             className="rounded-xl bg-green-600 px-4 py-2 text-sm font-medium text-ink hover:bg-green-500"
           >
-            + Nuevo producto
+            {verInsumos ? '+ Nuevo insumo' : '+ Nuevo producto'}
           </button>
         </div>
       </div>
+
+      {esRestaurante && (
+        <div className="mb-3 flex gap-2">
+          {(['carta', 'insumos'] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setPestana(t)}
+              className={`rounded-xl px-4 py-2 text-sm font-medium ${
+                pestana === t ? 'bg-gray-700 text-white' : 'bg-gray-900 text-gray-400 hover:text-white'
+              }`}
+            >
+              {t === 'carta' ? 'Carta' : 'Insumos'} ({productos.filter((p) => p.activo && p.esInsumo === (t === 'insumos')).length})
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="mb-3">
         <BarcodeInput value={filtro} onChange={setFiltro} onScan={alEscanear} />
@@ -131,7 +160,7 @@ export function InventoryManager() {
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <FiltroChip activo={!soloStockBajo} onClick={() => setSoloStockBajo(false)}>
-          Todos ({productos.filter((p) => p.activo).length})
+          Todos ({deLaPestana.filter((p) => p.activo).length})
         </FiltroChip>
         <FiltroChip activo={soloStockBajo} onClick={() => setSoloStockBajo(true)} alerta={bajoStock > 0}>
           <AlertTriangle size={14} className="inline" /> Bajo stock ({bajoStock})
@@ -149,8 +178,10 @@ export function InventoryManager() {
 
       {visibles.length === 0 ? (
         <p className="rounded-xl bg-gray-900 px-5 py-8 text-center text-sm text-gray-500">
-          {productos.length === 0
-            ? 'Aún no hay productos. Crea el primero o escanea un código.'
+          {deLaPestana.length === 0
+            ? verInsumos
+              ? 'Aún no hay insumos. Crea el primero (arroz, pollo, aceite…).'
+              : 'Aún no hay productos. Crea el primero o escanea un código.'
             : 'Ningún producto coincide con el filtro.'}
         </p>
       ) : (
@@ -160,7 +191,7 @@ export function InventoryManager() {
               <tr>
                 <th className="px-4 py-3 font-medium">Producto</th>
                 <th className="px-4 py-3 font-medium">Categoría</th>
-                <th className="px-4 py-3 text-right font-medium">Precio</th>
+                <th className="px-4 py-3 text-right font-medium">{verInsumos ? 'Costo' : 'Precio'}</th>
                 <th className="px-4 py-3 text-right font-medium">Stock</th>
                 <th className="px-4 py-3" />
               </tr>
@@ -183,7 +214,14 @@ export function InventoryManager() {
                   </td>
                   <td className="px-4 py-3 text-gray-400">{p.categoriaNombre ?? '—'}</td>
                   <td className="px-4 py-3 text-right font-medium text-white">
-                    {formatoCOP(p.precio)}
+                    {p.esInsumo ? (
+                      <span className="text-gray-300">
+                        {formatoCOP(costoPorUnidad(p.costo, p.unidad))}
+                        <span className="text-xs text-gray-500"> / {p.unidad}</span>
+                      </span>
+                    ) : (
+                      formatoCOP(p.precio)
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right">
                     {p.manejaStock ? (
@@ -192,7 +230,7 @@ export function InventoryManager() {
                           p.bajoStock ? 'font-semibold text-amber-400' : 'text-gray-300'
                         }
                       >
-                        {p.stock}
+                        {p.esInsumo ? formatoCantidad(p.stock, p.unidad) : p.stock}
                         {p.bajoStock && <AlertTriangle size={13} className="ml-1 inline" />}
                       </span>
                     ) : (
@@ -238,6 +276,7 @@ export function InventoryManager() {
           categorias={cats}
           proveedores={provs}
           codigoInicial={editando === 'nuevo' ? codigoInicial : undefined}
+          insumoInicial={editando === 'nuevo' && verInsumos}
           onClose={() => setEditando(null)}
           onSaved={() => {
             setEditando(null);

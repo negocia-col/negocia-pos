@@ -99,10 +99,11 @@ export async function agregarPlato(p: PlatoAAgregar): Promise<string> {
   validarCantidad(p.cantidad);
   if (!Number.isFinite(p.precioUnit) || p.precioUnit < 0) throw new Error('El precio del plato no es válido.');
   const [prod] = await getDb()
-    .select({ nombre: products.nombre, activo: products.activo, hoy: products.disponibleHoy })
+    .select({ nombre: products.nombre, activo: products.activo, hoy: products.disponibleHoy, insumo: products.esInsumo })
     .from(products)
     .where(eq(products.id, p.productId));
-  if (!prod || !prod.activo) throw new Error('Ese plato ya no está en la carta.');
+  // PRP-030 f6: un insumo de cocina no es un plato.
+  if (!prod || !prod.activo || prod.insumo) throw new Error('Ese plato ya no está en la carta.');
   if (!prod.hoy) throw new Error(`Hoy no hay "${prod.nombre}" (está apagado en la Carta de hoy).`);
   const ahora = Date.now();
   const id = newId();

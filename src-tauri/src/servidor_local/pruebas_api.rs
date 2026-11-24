@@ -274,3 +274,26 @@ async fn servidor_de_muestra() {
     let segundos = std::env::var("MESEROS_SEGUNDOS").ok().and_then(|s| s.parse().ok()).unwrap_or(900);
     let _ = tokio::time::timeout(std::time::Duration::from_secs(segundos), axum::serve(escucha, app)).await;
 }
+
+/// PRP-030 · Fase 6: un insumo de cocina (arroz) nunca llega al mesero: ni en
+/// la carta (aunque esté activo, "hay hoy" y con stock) ni se puede pedir.
+#[tokio::test]
+async fn los_insumos_no_salen_en_la_carta_ni_se_piden() {
+    let p = Prueba::nueva("insumos").await;
+    sqlx::query(
+        "INSERT INTO products (id, nombre, precio, created_at, maneja_stock, stock, es_insumo, unidad, categoria_id)
+         VALUES ('p-arroz', 'Arroz', 0, 1, 1, 5000, 1, 'kg', 'c-pf')",
+    )
+    .execute(&p.estado.pool)
+    .await
+    .unwrap();
+    let c = p.entrar().await;
+    let carta = p.pedir(50, "GET", "/api/carta", None, Some(&c)).await.json;
+    let nombres: Vec<&str> = carta.as_array().unwrap().iter().map(|x| x["nombre"].as_str().unwrap()).collect();
+    assert_eq!(nombres, ["Gaseosa", "Limonada", "Almuerzo del día"], "sin el arroz");
+    let r = p
+        .pedir(50, "POST", "/api/mesas/m2/platos", Some(json!({ "productId": "p-arroz", "cantidad": 1 })), Some(&c))
+        .await;
+    assert_eq!(r.codigo, StatusCode::NOT_FOUND, "{:?}", r.json);
+    assert_eq!(uno::<i64>(&p.estado.pool, "SELECT count(*) FROM pedido_items").await, 0);
+}

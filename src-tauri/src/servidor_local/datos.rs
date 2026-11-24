@@ -171,12 +171,13 @@ pub async fn grupos_del_plato(pool: &SqlitePool, product_id: &str) -> Result<Vec
 }
 
 /// La carta de hoy: productos activos y disponibles hoy, con lo que hay hoy de opciones.
+/// Sin insumos de cocina (PRP-030 f6): el arroz no es un plato.
 pub async fn carta(pool: &SqlitePool) -> Result<Vec<PlatoCarta>, Falla> {
     let filas = sqlx::query(
         "SELECT p.id, p.nombre, p.precio, c.nombre AS categoria, p.texto_del_dia,
                 (p.maneja_stock = 1 AND p.stock <= 0) AS agotado
          FROM products p LEFT JOIN categories c ON c.id = p.categoria_id
-         WHERE p.activo = 1 AND p.disponible_hoy = 1
+         WHERE p.activo = 1 AND p.disponible_hoy = 1 AND p.es_insumo = 0
          ORDER BY c.nombre IS NULL, c.nombre, p.nombre",
     )
     .fetch_all(pool)
@@ -201,12 +202,12 @@ pub async fn carta(pool: &SqlitePool) -> Result<Vec<PlatoCarta>, Falla> {
         .collect())
 }
 
-/// El plato que se quiere agregar (None si no existe).
+/// El plato que se quiere agregar (None si no existe o es un insumo de cocina).
 pub async fn plato_base(pool: &SqlitePool, product_id: &str) -> Result<Option<PlatoBase>, Falla> {
     let fila = sqlx::query(
         "SELECT nombre, precio, texto_del_dia, (activo = 1 AND disponible_hoy = 1) AS hoy,
                 (maneja_stock = 1 AND stock <= 0) AS agotado
-         FROM products WHERE id = ?",
+         FROM products WHERE id = ? AND es_insumo = 0",
     )
     .bind(product_id)
     .fetch_optional(pool)
