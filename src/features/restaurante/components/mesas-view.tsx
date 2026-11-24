@@ -9,6 +9,7 @@ import { minutosAbierta, textoMinutos } from '../lib/mesas';
 import { planoMesas, type MesaEnPlano } from '../services/mesas-repo';
 import { AdministrarMesas } from './administrar-mesas';
 import { CuentaMesa } from './cuenta-mesa';
+import { ComandasDeHoy, IndicadorCola } from './comandas-cocina';
 
 /** Cada cuánto se refrescan totales y minutos del plano. */
 const REFRESCO_MS = 30_000;
@@ -18,6 +19,7 @@ export function MesasView() {
   const [mesas, setMesas] = useState<MesaEnPlano[] | null>(null);
   const [abierta, setAbierta] = useState<{ id: string; nombre: string } | null>(null);
   const [administrar, setAdministrar] = useState(false);
+  const [verComandas, setVerComandas] = useState(false);
   const [propinaPct, setPropinaPct] = useState(10);
   const [ahora, setAhora] = useState(() => new Date());
 
@@ -47,12 +49,16 @@ export function MesasView() {
             {formatoCOP(ocupadas.reduce((a, m) => a + m.total, 0))}
           </p>
         </div>
-        {esAdmin && (
-          <button onClick={() => setAdministrar((v) => !v)} className="flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700">
-            <Settings size={15} /> {administrar ? 'Listo' : 'Administrar mesas'}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <IndicadorCola onAbrir={() => setVerComandas(true)} />
+          {esAdmin && (
+            <button onClick={() => setAdministrar((v) => !v)} className="flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700">
+              <Settings size={15} /> {administrar ? 'Listo' : 'Administrar mesas'}
+            </button>
+          )}
+        </div>
       </div>
+      {verComandas && <ComandasDeHoy onCerrar={() => setVerComandas(false)} />}
 
       {esAdmin && (administrar || mesas.length === 0) && <AdministrarMesas onCambio={recargar} />}
       {mesas.length === 0 && !esAdmin && (

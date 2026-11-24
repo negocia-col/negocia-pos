@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PaymentMethodsManager } from './payment-methods-manager';
+import { ImpresoraCocina } from '@/features/impresoras/components/impresora-cocina';
 import { obtenerNegocio, guardarNegocio, TIPOS_NEGOCIO_CAJA, type Negocio } from '../services/business-repo';
 import { formatoDesdeLocal } from '../lib/formato-recibo';
 import { useEstadoRecibo } from './recibo-impreso';
@@ -149,6 +150,9 @@ export function BusinessView() {
           </section>
 
           <PaymentMethodsManager />
+
+          {/* PRP-030 f4: la comanda sale sola en la impresora de cocina (de red). */}
+          {negocio.tipoNegocio === 'restaurant' && <ImpresoraCocina />}
 
           {vinculada ? (
             <ReciboSoloLectura desdeWeb={formato.origen === 'web'} />

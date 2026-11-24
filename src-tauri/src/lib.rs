@@ -5,6 +5,8 @@ use sqlx::{
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
+mod impresion;
+
 /// Ruta del archivo de base de datos en el disco del cliente.
 fn ruta_db(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
@@ -429,6 +431,12 @@ pub fn run() {
             sql: include_str!("../migrations/0020_mesas_pedidos.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 21,
+            description: "comandas",
+            sql: include_str!("../migrations/0021_comandas.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -439,6 +447,12 @@ pub fn run() {
                 .add_migrations("sqlite:negocia.db", migrations)
                 .build(),
         )
+        // PRP-030 f4: el trabajador que imprime las comandas (uno solo, en segundo plano).
+        .setup(|app| {
+            let ruta = ruta_db(app.handle())?;
+            impresion::iniciar(app.handle(), ruta);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             borrar_archivo,
             limpiar_respaldo,
@@ -448,7 +462,9 @@ pub fn run() {
             ejecutar_transaccion,
             preparar_respaldo_auto,
             listar_respaldos_auto,
-            abrir_carpeta_respaldos
+            abrir_carpeta_respaldos,
+            impresion::probar_impresora,
+            impresion::despertar_impresion
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

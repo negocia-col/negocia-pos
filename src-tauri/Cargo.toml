@@ -22,6 +22,8 @@ sqlx = { version = "0.8", features = ["sqlite", "runtime-tokio"] }
 tauri-plugin-http = "2.5.9"
 # Fecha local para el nombre del respaldo automático diario.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# PRP-030 f4: impresión de comandas por red (TCP) y el trabajador de la cola.
+tokio = { version = "1", features = ["net", "time", "sync", "io-util", "macros"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

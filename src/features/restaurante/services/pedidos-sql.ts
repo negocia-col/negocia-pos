@@ -20,11 +20,28 @@
  *       → si no hay cuenta abierta (mesa inactiva) pedido_id sale NULL y el
  *         NOT NULL tumba toda la transacción.
  * 2. BORRADORES: cantidad, nota y quitar solo `WHERE id = ? AND estado = 'borrador'`.
- * 3. ENVIAR A COCINA: UPDATE … SET estado = 'enviado' WHERE estado = 'borrador'
- *    AND pedido_id = (cuenta abierta). (En la fase 4 aquí se engancha la comanda.)
+ * 3. ENVIAR A COCINA (fase 4) — una transacción; el texto de la comanda se arma
+ *    ANTES con los borradores leídos (lib/comanda.ts) y viaja como parámetro:
+ *    a) INSERT INTO comandas (id, pedido_id, tipo, texto, created_at)
+ *         SELECT ?, id, ?tipo, ?texto, ?ahora FROM pedidos WHERE id = ?pedido AND estado = 'abierto'
+ *           AND EXISTS (lo que ya recibió la cocina) = ?cocinaYaRecibio
+ *       → si la cuenta se cerró, o el tipo nueva/adición ya no es cierto, no inserta…
+ *    b) Por cada plato leído: UPDATE pedido_items SET estado = 'enviado', enviado_at, comanda_id = ?comanda
+ *         WHERE id = ? AND pedido_id = ? AND estado = 'borrador' AND cantidad = ? AND nota IS ?
+ *       → …y entonces la llave foránea de comanda_id tumba la transacción. Un plato
+ *         que cambió (cantidad/nota) o se quitó no se toca; uno que llegó después
+ *         se queda en borrador para el siguiente envío (no sale en esta comanda).
+ *    c) UPDATE comandas SET texto = (texto SOLO si salieron ?n platos; si no, NULL)
+ *       → el NOT NULL de texto tumba todo si algún plato leído ya no era igual:
+ *         la comanda impresa dice EXACTAMENTE lo que quedó enviado.
+ *    Después del commit: comando Tauri `despertar_impresion` (el trabajador Rust
+ *    imprime ya; si no llega, igual lo toma en su vuelta de ~2 s).
  * 4. ANULAR UN ENVIADO: el PIN se verifica antes (PBKDF2); el UPDATE exige además
  *    que `anulado_por` sea un admin activo y que la cuenta siga abierta. La tabla
  *    tiene CHECK: un anulado sin quién/motivo/cuándo no se puede guardar.
+ *    En la MISMA transacción (fase 4): INSERT de la comanda 'anulado' SELECT … FROM
+ *    pedido_items WHERE id = ? AND estado = 'anulado' AND anulado_por = ? AND anulado_at = ?ahora
+ *    → solo se encola si ESTA anulación pasó.
  * 5. COBRAR (dentro de la transacción de la venta, `registrarVenta`):
  *    a) UPDATE pedidos SET estado = 'cobrado', venta_id = ?venta, cerrado_at = ?ahora
  *         WHERE id = ?pedido AND estado = 'abierto'
@@ -38,6 +55,9 @@
  * 6. LIBERAR (cuenta abierta por error / todo anulado): estado = 'anulado' solo si
  *    no tiene platos enviados vivos.
  * 7. CAMBIAR DE MESA: UPDATE mesa_id; el índice único impide caer en una ocupada.
+ * 8. REIMPRIMIR (fase 4): INSERT de una COPIA pendiente (copia_de = original),
+ *    solo si nada de ese papel (original ni copias) espera en la cola vigente:
+ *    dos clics seguidos no sacan dos papeles.
  */
 import { sql, type SQL } from 'drizzle-orm';
 import type { QueryConstruible } from '@/db';
@@ -84,13 +104,43 @@ export const sqlNotaBorrador = (itemId: string, nota: string | null) =>
 export const sqlQuitarBorrador = (itemId: string) =>
   sentencia("DELETE FROM pedido_items WHERE id = ? AND estado = 'borrador'", [itemId]);
 
-/** 3. Enviar a cocina: todos los borradores de la cuenta (si sigue abierta). */
-export const sqlEnviar = (pedidoId: string, ahora: number) =>
-  sentencia(
-    `UPDATE pedido_items SET estado = 'enviado', enviado_at = ?
-     WHERE estado = 'borrador' AND pedido_id = (SELECT id FROM pedidos WHERE id = ? AND estado = 'abierto')`,
-    [ahora, pedidoId]
+/** Un borrador tal como se leyó para armar la comanda. */
+export interface BorradorLeido {
+  id: string;
+  cantidad: number;
+  nota: string | null;
+}
+
+export interface EnvioACocina {
+  pedidoId: string;
+  comandaId: string;
+  tipo: 'nueva' | 'adicion';
+  texto: string;
+  platos: BorradorLeido[];
+}
+
+/** 3. Enviar a cocina: comanda + platos enviados, o nada (ver 3a–3c arriba). */
+export function sqlEnviarConComanda(e: EnvioACocina, ahora: number): QueryConstruible[] {
+  const insertar = sentencia(
+    `INSERT INTO comandas (id, pedido_id, tipo, texto, created_at)
+     SELECT ?, id, ?, ?, ? FROM pedidos WHERE id = ? AND estado = 'abierto'
+       AND EXISTS (SELECT 1 FROM pedido_items WHERE pedido_id = ? AND estado <> 'borrador') = ?`,
+    [e.comandaId, e.tipo, e.texto, ahora, e.pedidoId, e.pedidoId, e.tipo === 'adicion' ? 1 : 0]
   );
+  const enviar = e.platos.map((p) =>
+    sentencia(
+      `UPDATE pedido_items SET estado = 'enviado', enviado_at = ?, comanda_id = ?
+       WHERE id = ? AND pedido_id = ? AND estado = 'borrador' AND cantidad = ? AND nota IS ?`,
+      [ahora, e.comandaId, p.id, e.pedidoId, p.cantidad, p.nota]
+    )
+  );
+  const verificar = sentencia(
+    `UPDATE comandas SET texto = (SELECT ? WHERE (SELECT COUNT(*) FROM pedido_items WHERE comanda_id = ?) = ?)
+     WHERE id = ?`,
+    [e.texto, e.comandaId, e.platos.length, e.comandaId]
+  );
+  return [insertar, ...enviar, verificar];
+}
 
 /** 4. Anular un plato enviado: solo con un admin activo y con la cuenta abierta. */
 export const sqlAnular = (itemId: string, adminId: string, motivo: string, ahora: number) =>
@@ -100,6 +150,15 @@ export const sqlAnular = (itemId: string, adminId: string, motivo: string, ahora
        AND EXISTS (SELECT 1 FROM users WHERE id = ? AND rol = 'admin' AND activo = 1)
        AND pedido_id IN (SELECT id FROM pedidos WHERE estado = 'abierto')`,
     [adminId, motivo, ahora, itemId, adminId]
+  );
+
+/** 4 (fase 4). Encola la comanda 'anulado' SOLO si esta anulación (admin + instante) pasó. */
+export const sqlComandaAnulado = (comandaId: string, itemId: string, adminId: string, texto: string, ahora: number) =>
+  sentencia(
+    `INSERT INTO comandas (id, pedido_id, tipo, texto, created_at)
+     SELECT ?, pedido_id, 'anulado', ?, ? FROM pedido_items
+     WHERE id = ? AND estado = 'anulado' AND anulado_por = ? AND anulado_at = ?`,
+    [comandaId, texto, ahora, itemId, adminId, ahora]
   );
 
 /** Lo que el cobro leyó de la cuenta: si cambió, el cobro no pasa. */
@@ -157,4 +216,20 @@ export const sqlMoverCuenta = (pedidoId: string, mesaDestino: string) =>
     `UPDATE pedidos SET mesa_id = ?
      WHERE id = ? AND estado = 'abierto' AND EXISTS (SELECT 1 FROM mesas WHERE id = ? AND activa = 1)`,
     [mesaDestino, pedidoId, mesaDestino]
+  );
+
+/**
+ * 8. Reimprimir: copia pendiente del mismo papel (copia_de = el original, aunque
+ * se reimprima una copia). Solo si NADA de ese papel (original ni copias) está
+ * esperando en la cola vigente (desde `limiteCola`): dos clics no sacan dos papeles.
+ */
+export const sqlReimprimir = (copiaId: string, comandaId: string, ahora: number, limiteCola: number) =>
+  sentencia(
+    `INSERT INTO comandas (id, pedido_id, tipo, texto, copia_de, created_at)
+     SELECT ?, pedido_id, tipo, texto, COALESCE(copia_de, id), ? FROM comandas c
+     WHERE id = ?
+       AND NOT EXISTS (SELECT 1 FROM comandas o
+                       WHERE (o.id = COALESCE(c.copia_de, c.id) OR o.copia_de = COALESCE(c.copia_de, c.id))
+                         AND o.impresa = 0 AND o.created_at >= ?)`,
+    [copiaId, ahora, comandaId, limiteCola]
   );
