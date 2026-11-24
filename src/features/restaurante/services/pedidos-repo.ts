@@ -2,18 +2,21 @@
 // está en pedidos-sql.ts (fuente única que el servidor Rust de la fase 5 repite).
 import { and, asc, eq } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion } from '@/db';
-import { mesas, pedidoItems, pedidos, products, users } from '@/db/schema';
+import { comandas, mesas, pedidoItems, pedidos, products, users } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { nombresPorId } from '@/db/consultas';
 import { autorizarAdminPorPin } from '@/features/auth/services/users-repo';
+import { avisarImpresora } from '@/features/impresoras/services/impresora-repo';
 import { limpiarDetalle } from '../lib/opciones';
+import { armarComanda, tipoDeEnvio } from '../lib/comanda';
 import { limpiarNota, validarCantidad, validarMotivo, type ItemCuenta } from '../lib/mesas';
 import {
   sqlAbrirCuenta,
   sqlAgregarItem,
   sqlAnular,
   sqlCantidadBorrador,
-  sqlEnviar,
+  sqlComandaAnulado,
+  sqlEnviarConComanda,
   sqlLiberar,
   sqlMoverCuenta,
   sqlNotaBorrador,
@@ -33,14 +36,26 @@ export interface CuentaMesa {
 
 /** La cuenta abierta de una mesa, o null si está libre. */
 export async function cuentaDeMesa(mesaId: string): Promise<CuentaMesa | null> {
-  const db = getDb();
-  const [p] = await db
+  const [p] = await getDb()
     .select()
     .from(pedidos)
     .where(and(eq(pedidos.mesaId, mesaId), eq(pedidos.estado, 'abierto')));
-  if (!p) return null;
+  return p ? armarCuenta(p) : null;
+}
+
+/** La cuenta por su id, solo si sigue abierta. */
+async function cuentaAbierta(pedidoId: string): Promise<CuentaMesa | null> {
+  const [p] = await getDb()
+    .select()
+    .from(pedidos)
+    .where(and(eq(pedidos.id, pedidoId), eq(pedidos.estado, 'abierto')));
+  return p ? armarCuenta(p) : null;
+}
+
+async function armarCuenta(p: typeof pedidos.$inferSelect): Promise<CuentaMesa> {
+  const db = getDb();
   const [[mesa], filas] = await Promise.all([
-    db.select({ nombre: mesas.nombre }).from(mesas).where(eq(mesas.id, mesaId)),
+    db.select({ nombre: mesas.nombre }).from(mesas).where(eq(mesas.id, p.mesaId)),
     db.select().from(pedidoItems).where(eq(pedidoItems.pedidoId, p.id)).orderBy(asc(pedidoItems.createdAt)),
   ]);
   const [nombres, mesero] = await Promise.all([
@@ -49,7 +64,7 @@ export async function cuentaDeMesa(mesaId: string): Promise<CuentaMesa | null> {
   ]);
   return {
     pedidoId: p.id,
-    mesaId,
+    mesaId: p.mesaId,
     mesaNombre: mesa?.nombre ?? 'Mesa',
     meseroId: p.meseroId,
     meseroNombre: p.meseroId ? mesero.get(p.meseroId) ?? null : null,
@@ -122,32 +137,68 @@ export async function quitarBorrador(itemId: string): Promise<void> {
   await ejecutarTransaccion([sqlQuitarBorrador(itemId)]);
 }
 
+/** Los choques esperados de las guardias (ver pedidos-sql.ts 3 y 4) en palabras. */
+function siCambioLaCuenta(e: unknown): never {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/FOREIGN KEY|NOT NULL/i.test(msg)) {
+    throw new Error('La cuenta cambió mientras se enviaba a cocina. Revisa los platos y vuelve a enviar.');
+  }
+  throw e;
+}
+
 /**
- * Pasa los borradores de la cuenta a 'enviado' y devuelve los platos enviados.
- * PUNTO DE ENGANCHE de la fase 4: aquí se arma e imprime la comanda (primero se
- * guarda el envío, luego se imprime: un pedido nunca se pierde por el papel).
+ * Envía a cocina los platos sin enviar: en UNA transacción los pasa a 'enviado'
+ * y encola la comanda con su texto (nueva o adición). Primero se guarda, luego
+ * se imprime (el trabajador en Rust): un pedido nunca se pierde por el papel.
+ * Sin borradores no hace nada. Devuelve los platos que salieron.
  */
 export async function enviarACocina(pedidoId: string): Promise<ItemCuenta[]> {
+  const cuenta = await cuentaAbierta(pedidoId);
+  if (!cuenta) throw new Error('Esta cuenta ya se cerró.');
+  const nuevos = cuenta.items.filter((it) => it.estado === 'borrador');
+  if (nuevos.length === 0) return [];
   const ahora = Date.now();
-  await ejecutarTransaccion([sqlEnviar(pedidoId, ahora)]);
-  const db = getDb();
-  const filas = await db
-    .select()
-    .from(pedidoItems)
-    .where(and(eq(pedidoItems.pedidoId, pedidoId), eq(pedidoItems.enviadoAt, new Date(ahora))));
-  const nombres = await nombresPorId(products, filas.map((f) => f.productId));
-  return filas.map((f) => ({ ...f, nombre: nombres.get(f.productId) ?? 'Producto' }));
+  const comandaId = newId();
+  const tipo = tipoDeEnvio(cuenta.items.some((it) => it.estado !== 'borrador'));
+  const texto = armarComanda({
+    tipo, mesa: cuenta.mesaNombre, mesero: cuenta.meseroNombre, fecha: new Date(ahora), platos: nuevos,
+  });
+  await ejecutarTransaccion(sqlEnviarConComanda({ pedidoId, comandaId, tipo, texto, platos: nuevos }, ahora)).catch(
+    siCambioLaCuenta
+  );
+  const [c] = await getDb().select({ id: comandas.id }).from(comandas).where(eq(comandas.id, comandaId));
+  if (!c) throw new Error('No se pudo enviar a cocina: la cuenta cambió o ya se cerró.');
+  avisarImpresora();
+  return nuevos.map((it) => ({ ...it, estado: 'enviado' }));
+}
+
+/** Texto de la comanda 'anulado' de un plato enviado (null si ya no está en una cuenta abierta). */
+async function comandaDeAnulado(itemId: string, motivo: string, autorizo: string, ahora: number) {
+  const [it] = await getDb().select({ pedidoId: pedidoItems.pedidoId }).from(pedidoItems).where(eq(pedidoItems.id, itemId));
+  const cuenta = it ? await cuentaAbierta(it.pedidoId) : null;
+  const plato = cuenta?.items.find((x) => x.id === itemId);
+  if (!cuenta || !plato) return null;
+  return armarComanda({
+    tipo: 'anulado', mesa: cuenta.mesaNombre, mesero: cuenta.meseroNombre, fecha: new Date(ahora),
+    platos: [plato], motivo, autorizo,
+  });
 }
 
 /**
  * Anula un plato YA enviado a cocina. Exige el PIN de un administrador y un
- * motivo; el plato no se borra: queda 'anulado' con quién, por qué y cuándo (Actividad).
+ * motivo; el plato no se borra: queda 'anulado' con quién, por qué y cuándo
+ * (Actividad). En la misma transacción se encola la comanda "ANULADO".
  */
 export async function anularPlato(itemId: string, pinAdmin: string, motivo: string): Promise<void> {
   const razon = validarMotivo(motivo);
   const admin = await autorizarAdminPorPin(pinAdmin);
   if (!admin) throw new Error('PIN de administrador incorrecto.');
-  await ejecutarTransaccion([sqlAnular(itemId, admin.id, razon, Date.now())]);
+  const ahora = Date.now();
+  const texto = await comandaDeAnulado(itemId, razon, admin.nombre, ahora);
+  await ejecutarTransaccion([
+    sqlAnular(itemId, admin.id, razon, ahora),
+    ...(texto ? [sqlComandaAnulado(newId(), itemId, admin.id, texto, ahora)] : []),
+  ]);
   const [it] = await getDb()
     .select({ estado: pedidoItems.estado, por: pedidoItems.anuladoPor })
     .from(pedidoItems)
@@ -155,6 +206,7 @@ export async function anularPlato(itemId: string, pinAdmin: string, motivo: stri
   if (it?.estado !== 'anulado' || it.por !== admin.id) {
     throw new Error('No se pudo anular: el plato ya no está enviado o la cuenta ya se cerró.');
   }
+  avisarImpresora();
 }
 
 /** Libera la mesa (cuenta abierta por error): solo si no tiene platos enviados vivos. */

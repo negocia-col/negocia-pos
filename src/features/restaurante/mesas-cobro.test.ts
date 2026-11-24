@@ -71,7 +71,7 @@ vi.mock('@/db', async () => {
 });
 
 import { getDb, ejecutarTransaccion } from '@/db';
-import { pedidoItems, pedidos, saleItems, sales } from '@/db/schema';
+import { comandas, pedidoItems, pedidos, saleItems, sales } from '@/db/schema';
 import { crearProducto } from '@/features/inventario/services/products-repo';
 import { crearVendedor, type Vendedor } from '@/features/auth/services/users-repo';
 import { registrarVenta, totalVendidoHoy } from '@/features/ventas/services/sales-repo';
@@ -85,7 +85,8 @@ import {
   agregarPlato, anularPlato, cambiarCantidadBorrador, cuentaDeMesa, enviarACocina, liberarMesa, moverCuenta, quitarBorrador,
 } from './services/pedidos-repo';
 import { cobrarMesa, itemsACobrar } from './services/cobrar-mesa';
-import { sqlAnular, type VentaDeMesa } from './services/pedidos-sql';
+import { sentencia, sqlAnular, sqlComandaAnulado, sqlEnviarConComanda, type VentaDeMesa } from './services/pedidos-sql';
+import { comandasDeHoy, estadoCola, reimprimir } from './services/comandas-repo';
 import { armarLinea, type GrupoOpciones } from './lib/opciones';
 import { nombresNuevasMesas, propinaSugerida, subtotalItems, validarPropina, vivos } from './lib/mesas';
 
@@ -340,6 +341,94 @@ describe('propina fuera de ventas, dentro del cajón', () => {
     expect(fila).toMatchObject({ total: 3000, propina: 0, mesaNombre: null, meseroNombre: null });
     expect(v).not.toHaveProperty('propina');
     expect((await listarCarta()).length).toBeGreaterThan(0);
+  });
+});
+
+describe('comandas de cocina (fase 4)', () => {
+  const deCuenta = async (pedidoId: string) =>
+    (await getDb().select().from(comandas).where(eq(comandas.pedidoId, pedidoId))).sort((a, b) => +a.createdAt - +b.createdAt);
+  const items = async (pedidoId: string) => getDb().select().from(pedidoItems).where(eq(pedidoItems.pedidoId, pedidoId));
+  let m7 = '';
+  let pedido7 = '';
+
+  test('enviar a cocina encola UNA comanda en la misma transacción, solo con lo nuevo', async () => {
+    const enCola = (await estadoCola()).pendientes;
+    await crearMesa('Mesa 7');
+    m7 = await mesaId('Mesa 7');
+    await plato(m7, jugo, 4000);
+    await plato(m7, almuerzo, 16000, { cantidad: 2, detalle: 'Sopa: ajiaco · Res (+$ 2.000)', nota: 'sin cebolla' });
+    pedido7 = (await cuentaDeMesa(m7))!.pedidoId;
+    expect(await enviarACocina(pedido7)).toHaveLength(2);
+    const [primera] = await deCuenta(pedido7);
+    expect(primera).toMatchObject({ tipo: 'nueva', impresa: false, intentos: 0 });
+    expect(primera.texto).toContain('## MESA 7\nMesero: Juan');
+    expect(primera.texto).toContain('## 2 x Almuerzo\n  Sopa: ajiaco\n  Res\n!! NOTA: sin cebolla');
+    expect((await items(pedido7)).map((i) => i.comandaId)).toEqual([primera.id, primera.id]);
+
+    await plato(m7, gaseosa, 3000);
+    await enviarACocina(pedido7);
+    const [, adicion] = await deCuenta(pedido7);
+    expect(adicion.tipo).toBe('adicion');
+    expect(adicion.texto.split('\n')[0]).toBe('## ADICIÓN MESA 7');
+    expect(adicion.texto).toContain('## 1 x Gaseosa');
+    expect(adicion.texto).not.toContain('Jugo');
+    // Sin borradores no hay comanda.
+    expect(await enviarACocina(pedido7)).toEqual([]);
+    expect(await deCuenta(pedido7)).toHaveLength(2);
+    expect(await estadoCola()).toMatchObject({ hayImpresora: false, pendientes: enCola + 2, ultimoError: null });
+  });
+
+  test('si lo leído cambió antes de guardar, no sale nada (cada guardia por separado)', async () => {
+    await crearMesa('Mesa 8');
+    const m8 = await mesaId('Mesa 8');
+    await plato(m8, jugo, 4000);
+    const segundo = await plato(m8, gaseosa, 3000); // el que cambia nunca va de primero
+    const { pedidoId, items: leidos } = (await cuentaDeMesa(m8))!;
+    const envio = (tipo: 'nueva' | 'adicion' = 'nueva') => {
+      const comandaId = `c-${Math.random()}`;
+      return { comandaId, q: sqlEnviarConComanda({ pedidoId, comandaId, tipo, texto: 'X', platos: leidos }, Date.now()) };
+    };
+    const intentar = async (cambio: string, params: unknown[], tipo?: 'nueva' | 'adicion') => {
+      if (cambio) await ejecutarTransaccion([sentencia(cambio, params)]);
+      await expect(ejecutarTransaccion(envio(tipo).q)).rejects.toThrow();
+    };
+    await intentar('UPDATE pedido_items SET cantidad = 3 WHERE id = ?', [segundo]);
+    await intentar('UPDATE pedido_items SET cantidad = 1, nota = ? WHERE id = ?', ['sin hielo', segundo]);
+    await ejecutarTransaccion([sentencia('UPDATE pedido_items SET nota = NULL WHERE id = ?', [segundo])]);
+    await intentar('', [], 'adicion'); // la cocina no ha recibido nada: no es adición
+    expect(await deCuenta(pedidoId)).toHaveLength(0);
+    expect((await items(pedidoId)).every((i) => i.estado === 'borrador' && !i.comandaId)).toBe(true);
+    // Un plato que llega DESPUÉS de leer se queda en borrador para el siguiente envío.
+    const tarde = await plato(m8, almuerzo, 14000);
+    const { comandaId, q } = envio();
+    await ejecutarTransaccion(q);
+    const despues = await items(pedidoId);
+    expect(despues.filter((i) => i.comandaId === comandaId)).toHaveLength(2);
+    expect(despues.find((i) => i.id === tarde)?.estado).toBe('borrador');
+  });
+
+  test('anular un plato enviado encola ANULADO; un intento fallido no encola nada', async () => {
+    const gas = (await items(pedido7)).find((i) => i.productId === gaseosa)!;
+    await expect(anularPlato(gas.id, PIN_MESERO, 'se pidió por error')).rejects.toThrow('PIN');
+    await ejecutarTransaccion([sqlAnular(gas.id, mesero.id, 'sin permiso', 5), sqlComandaAnulado('c-x', gas.id, mesero.id, 'X', 5)]);
+    expect(await deCuenta(pedido7)).toHaveLength(2);
+    await anularPlato(gas.id, PIN_ADMIN, 'se pidió por error');
+    const anulada = (await deCuenta(pedido7))[2];
+    expect(anulada.tipo).toBe('anulado');
+    expect(anulada.texto.split('\n')).toEqual(expect.arrayContaining([
+      '## ANULADO MESA 7', '## 1 x Gaseosa', '!! MOTIVO: se pidió por error', 'Autorizó: Doña Rosa',
+    ]));
+  });
+
+  test('reimprimir: una copia, solo si ese papel no está esperando en la cola', async () => {
+    const [primera] = await deCuenta(pedido7);
+    expect(await reimprimir(primera.id)).toBe(false); // aún no sale: no se duplica
+    await ejecutarTransaccion([sentencia('UPDATE comandas SET impresa = 1, impresa_at = 1 WHERE id = ?', [primera.id])]);
+    expect(await reimprimir(primera.id)).toBe(true);
+    expect(await reimprimir(primera.id)).toBe(false); // doble clic
+    const copias = (await comandasDeHoy()).filter((c) => c.esCopia);
+    expect(copias).toHaveLength(1);
+    expect(copias[0]).toMatchObject({ mesa: 'Mesa 7', texto: primera.texto, impresa: false });
   });
 });
 

@@ -408,4 +408,32 @@ export const pedidoItems = sqliteTable('pedido_items', {
   motivoAnulacion: text('motivo_anulacion'),
   anuladoAt: integer('anulado_at', { mode: 'timestamp_ms' }),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  /** PRP-030 (0021): en qué comanda salió a cocina. */
+  comandaId: text('comanda_id'),
+});
+
+/** PRP-030 (0021): la impresora de cocina (de red). Una sola en uso: id 'cocina'. */
+export const impresoras = sqliteTable('impresoras', {
+  id: text('id').primaryKey(),
+  nombre: text('nombre').notNull().default('Cocina'),
+  ip: text('ip').notNull(),
+  puerto: integer('puerto').notNull().default(9100),
+  anchoMm: integer('ancho_mm').notNull().default(80),
+  activa: integer('activa', { mode: 'boolean' }).notNull().default(true),
+});
+
+/** PRP-030 (0021): cola de comandas; el trabajador en Rust imprime las pendientes. */
+export const comandas = sqliteTable('comandas', {
+  id: text('id').primaryKey(),
+  pedidoId: text('pedido_id').notNull().references(() => pedidos.id),
+  tipo: text('tipo', { enum: ['nueva', 'adicion', 'anulado'] }).notNull(),
+  /** El papel ya armado (con marcas "## ", "!! ", "--"; ver lib/comanda.ts). */
+  texto: text('texto').notNull(),
+  impresa: integer('impresa', { mode: 'boolean' }).notNull().default(false),
+  intentos: integer('intentos').notNull().default(0),
+  ultimoError: text('ultimo_error'),
+  /** Reimpresión de otra comanda. */
+  copiaDe: text('copia_de'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  impresaAt: integer('impresa_at', { mode: 'timestamp_ms' }),
 });
