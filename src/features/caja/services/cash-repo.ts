@@ -24,7 +24,9 @@ export interface ResumenCaja extends EstadoCaja {
   gastosHoy: number;
   /** Plata devuelta hoy a clientes por devoluciones de ventas en efectivo (sale del cajón). */
   devolucionesHoy: number;
-  /** baseHoy + ventas en efectivo + abonos del día − gastos del día − devoluciones del día. */
+  /** PRP-030: propinas en efectivo de hoy (en el cajón, aparte de las ventas). */
+  propinasEfectivoHoy: number;
+  /** baseHoy + ventas en efectivo + propinas en efectivo + abonos − gastos − devoluciones del día. */
   efectivoEsperado: number;
 }
 
@@ -52,7 +54,7 @@ export async function resumenCajaHoy(): Promise<ResumenCaja> {
   // se traen la venta (cómo se pagó) y sus líneas (a qué precio) por id.
   const [ventasHoy, gastos, abonos, devoluciones] = await Promise.all([
     db
-      .select({ id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total })
+      .select({ id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total, propina: sales.propina })
       .from(sales)
       .where(gte(sales.fecha, inicio)),
     db.select({ fecha: expenses.fecha, monto: expenses.monto }).from(expenses).where(gte(expenses.fecha, inicio)),
@@ -178,6 +180,7 @@ export async function registrarArqueo(
     ventasEfectivo: resumen.ventasEfectivoHoy,
     abonos: resumen.abonosEfectivoHoy,
     devoluciones: resumen.devolucionesHoy,
+    propinas: resumen.propinasEfectivoHoy,
     gastos: resumen.gastosHoy,
     esperado: resumen.efectivoEsperado,
     contado,

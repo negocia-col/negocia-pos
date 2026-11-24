@@ -15,6 +15,8 @@ export const business = sqliteTable('business', {
   reciboConfig: text('recibo_config'),
   /** PRP-030 (0018): 'store' (tienda) | 'restaurant' | lo que mande la web. */
   tipoNegocio: text('tipo_negocio').notNull().default('store'),
+  /** PRP-030 (0020): propina voluntaria sugerida en %. 0 = apagada. */
+  propinaSugeridaPct: real('propina_sugerida_pct').notNull().default(10),
 });
 
 export const users = sqliteTable('users', {
@@ -145,6 +147,12 @@ export const sales = sqliteTable('sales', {
   }),
   esCredito: integer('es_credito', { mode: 'boolean' }).notNull().default(false),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+  /** PRP-030 (0020): mesa cobrada ("Mesa 4"). null = venta de mostrador. */
+  mesaNombre: text('mesa_nombre'),
+  /** PRP-030 (0020): quien abrió la cuenta de la mesa. */
+  meseroNombre: text('mesero_nombre'),
+  /** PRP-030 (0020): propina voluntaria. NO está dentro de total (no es venta ni utilidad). */
+  propina: real('propina').notNull().default(0),
 });
 
 export const saleItems = sqliteTable('sale_items', {
@@ -267,6 +275,8 @@ export const cashCounts = sqliteTable('cash_counts', {
   vendedorId: text('vendedor_id').references(() => users.id),
   nota: text('nota'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+  /** PRP-030 (0020): propinas cobradas en efectivo (suman al cajón, no a ventas). */
+  propinas: real('propinas').notNull().default(0),
 });
 
 export const syncOutbox = sqliteTable('sync_outbox', {
@@ -359,4 +369,43 @@ export const arranqueFoto = sqliteTable('arranque_foto', {
 export const cajaIdentidad = sqliteTable('caja_identidad', {
   id: integer('id').primaryKey(),
   cajaId: text('caja_id').notNull(),
+});
+
+/** PRP-030 (0020): mesas del local. Solo caja, no se sincroniza. */
+export const mesas = sqliteTable('mesas', {
+  id: text('id').primaryKey(),
+  nombre: text('nombre').notNull(),
+  orden: integer('orden').notNull().default(0),
+  activa: integer('activa', { mode: 'boolean' }).notNull().default(true),
+});
+
+/** PRP-030 (0020): la cuenta de una mesa. Una sola 'abierto' por mesa (índice único). */
+export const pedidos = sqliteTable('pedidos', {
+  id: text('id').primaryKey(),
+  mesaId: text('mesa_id').notNull().references(() => mesas.id),
+  meseroId: text('mesero_id').references(() => users.id),
+  estado: text('estado', { enum: ['abierto', 'cobrado', 'anulado'] }).notNull().default('abierto'),
+  ventaId: text('venta_id').references(() => sales.id),
+  abiertoAt: integer('abierto_at', { mode: 'timestamp_ms' }).notNull(),
+  cerradoAt: integer('cerrado_at', { mode: 'timestamp_ms' }),
+});
+
+/** PRP-030 (0020): platos de una cuenta. */
+export const pedidoItems = sqliteTable('pedido_items', {
+  id: text('id').primaryKey(),
+  pedidoId: text('pedido_id').notNull().references(() => pedidos.id),
+  productId: text('product_id').notNull().references(() => products.id),
+  cantidad: real('cantidad').notNull(),
+  /** Precio unitario con los extras de las opciones ya sumados. */
+  precioUnit: real('precio_unit').notNull(),
+  /** Mismo formato que sale_items.detalle. */
+  detalle: text('detalle'),
+  /** "sin cebolla". */
+  nota: text('nota'),
+  estado: text('estado', { enum: ['borrador', 'enviado', 'anulado'] }).notNull().default('borrador'),
+  enviadoAt: integer('enviado_at', { mode: 'timestamp_ms' }),
+  anuladoPor: text('anulado_por').references(() => users.id),
+  motivoAnulacion: text('motivo_anulacion'),
+  anuladoAt: integer('anulado_at', { mode: 'timestamp_ms' }),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 });

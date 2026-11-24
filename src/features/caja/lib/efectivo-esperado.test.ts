@@ -16,6 +16,7 @@ describe('calcularEfectivoEsperado', () => {
       abonosEfectivoHoy: 0,
       gastosHoy: 0,
       devolucionesHoy: 0,
+      propinasEfectivoHoy: 0,
       efectivoEsperado: 50000,
     });
   });
@@ -163,5 +164,23 @@ describe('calcularEfectivoEsperado: cargar solo lo de hoy da el MISMO resultado'
     expect(r.devolucionesHoy).toBe(4000);
     // 10000 + 6000 + 3000 − 1000 − 4000
     expect(r.efectivoEsperado).toBe(14000);
+  });
+});
+
+describe('PRP-030: propinas en el cajón', () => {
+  it('la propina en efectivo de hoy suma al esperado en su propia línea; la de transferencia y la de ayer no', () => {
+    const r = calcularEfectivoEsperado(
+      entrada({
+        baseHoy: 10000,
+        ventas: [
+          { id: 'v1', fecha: hoy, metodoPago: 'transferencia', total: 30000, propina: 3000 },
+          { id: 'v2', fecha: hoy, metodoPago: 'efectivo', total: 46000, propina: 4600 },
+          { id: 'v3', fecha: ayer, metodoPago: 'efectivo', total: 20000, propina: 2000 },
+        ],
+      })
+    );
+    expect(r.ventasEfectivoHoy).toBe(46000); // la venta NO incluye la propina
+    expect(r.propinasEfectivoHoy).toBe(4600);
+    expect(r.efectivoEsperado).toBe(10000 + 46000 + 4600);
   });
 });

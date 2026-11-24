@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { useAutoBloqueo } from '@/features/auth/lib/use-auto-bloqueo';
 import { UsersManager } from '@/features/auth/components/users-manager';
@@ -18,17 +18,19 @@ import { SyncIndicator } from '@/features/sync/components/sync-indicator';
 import { SyncRecordatorio } from '@/features/sync/components/sync-recordatorio';
 import { BusinessView } from '@/features/negocio/components/business-view';
 import { CartaHoyView } from '@/features/restaurante/components/carta-hoy-view';
+import { MesasView } from '@/features/restaurante/components/mesas-view';
 import { useTipoNegocio } from '@/features/negocio/store/tipo-negocio-store';
 import { type EstadoLicencia } from '@/features/licencia/services/license-repo';
 import {
   ShoppingCart, History, FileText, CreditCard, Receipt, Wallet, Package,
   AlertTriangle, BarChart3, Activity, Users, Store, HardDrive, RefreshCcw,
-  Moon, Sun, Lock, LogOut, UtensilsCrossed, type LucideIcon,
+  Moon, Sun, Lock, LogOut, UtensilsCrossed, LayoutGrid, type LucideIcon,
 } from 'lucide-react';
 import { Logo } from '@/shared/components/logo';
 import { alternarTema, temaGuardado, type Tema } from '@/shared/lib/tema';
 
 type Vista =
+  | 'mesas'
   | 'ventas'
   | 'historial'
   | 'cotizaciones'
@@ -46,13 +48,15 @@ type Vista =
   | 'nube';
 
 /**
- * Las 14 pestanas (15 con "Carta de hoy" en modo restaurante), con el MISMO icono que negocia-web le da a cada concepto
+ * Las 14 pestanas (16 con "Mesas" y "Carta de hoy" en modo restaurante), con el MISMO icono que negocia-web le da a cada concepto
  * (ver src/config/business-modules.ts alla): Ventas->ShoppingCart,
  * Fiados->CreditCard, Gastos->Receipt, Inventario->Package, Mermas->AlertTriangle.
  * Historial, Caja, Respaldo y Nube no existen en la web; se eligieron por
  * cercania. Si alla se cambia un icono, cambiarlo aqui tambien.
  */
 const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean; soloRestaurante?: boolean }[] = [
+  // PRP-030 · Fase 3: en restaurante el cajero arranca aquí (plano de mesas).
+  { id: 'mesas',        label: 'Mesas',        icon: LayoutGrid, soloRestaurante: true },
   { id: 'ventas',       label: 'Ventas',       icon: ShoppingCart },
   { id: 'historial',    label: 'Historial',    icon: History },
   { id: 'cotizaciones', label: 'Cotizaciones', icon: FileText },
@@ -81,6 +85,16 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   const cargarTipo = useTipoNegocio((s) => s.cargar);
   const esRestaurante = useTipoNegocio((s) => s.tipo === 'restaurant');
   useAutoBloqueo();
+
+  // PRP-030: en modo restaurante la caja abre en Mesas (una sola vez, al detectarlo).
+  const yaInicio = useRef(false);
+  useEffect(() => {
+    if (esRestaurante && !yaInicio.current) {
+      yaInicio.current = true;
+      setVista((v) => (v === 'ventas' ? 'mesas' : v));
+    }
+    if (!esRestaurante && vista === 'mesas') setVista('ventas');
+  }, [esRestaurante, vista]);
 
   // PRP-030: el tipo de negocio se relee al cambiar de pestaña (toma lo que se
   // guardó en Negocio o lo que bajó de la web, sin reiniciar la caja).
@@ -156,6 +170,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
       {esAdmin && <SyncRecordatorio onAbrir={() => setVista('nube')} />}
 
       <main className="flex-1 overflow-auto">
+        {vista === 'mesas' && esRestaurante && <MesasView />}
         {vista === 'ventas' && <SalesView />}
         {vista === 'historial' && <SalesHistory />}
         {vista === 'cotizaciones' && <QuotesView />}

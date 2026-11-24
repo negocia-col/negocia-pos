@@ -423,6 +423,12 @@ pub fn run() {
             sql: include_str!("../migrations/0019_carta_opciones.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 20,
+            description: "mesas_pedidos",
+            sql: include_str!("../migrations/0020_mesas_pedidos.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -609,5 +615,79 @@ mod tests {
         for ext in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{}", ruta.display(), ext));
         }
+    }
+
+    /// PRP-030 · Fase 3: el cobro de una mesa tal como lo repetirá el servidor
+    /// local de la fase 5 (mismo SQL que pedidos-sql.ts). Con TODAS las
+    /// migraciones reales y llaves foráneas: cobrar dos veces la misma cuenta
+    /// crea UNA sola venta (la segunda transacción se cae entera).
+    #[tokio::test]
+    async fn cobrar_mesa_dos_veces_crea_una_sola_venta() {
+        let ruta = std::env::temp_dir().join(format!("negocia_mesa_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&ruta);
+        {
+            let mut c = abrir(&ruta).await;
+            let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+            let mut archivos: Vec<_> = std::fs::read_dir(&dir)
+                .unwrap()
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().map(|x| x == "sql").unwrap_or(false))
+                .collect();
+            archivos.sort();
+            for f in archivos {
+                sqlx::raw_sql(&std::fs::read_to_string(f).unwrap())
+                    .execute(&mut c)
+                    .await
+                    .unwrap();
+            }
+            sqlx::raw_sql(
+                "INSERT INTO mesas (id, nombre) VALUES ('m1', 'Mesa 1');
+                 INSERT INTO products (id, nombre, precio, created_at, maneja_stock) VALUES ('p1', 'Almuerzo', 14000, 1, 0);
+                 INSERT INTO pedidos (id, mesa_id, estado, abierto_at) VALUES ('ped1', 'm1', 'abierto', 1);
+                 INSERT INTO pedido_items (id, pedido_id, product_id, cantidad, precio_unit, estado, created_at)
+                   VALUES ('it1', 'ped1', 'p1', 1, 14000, 'enviado', 1);",
+            )
+            .execute(&mut c)
+            .await
+            .unwrap();
+        }
+        let cobro = |venta: &str| {
+            vec![
+                sent(
+                    "UPDATE pedidos SET estado = 'cobrado', venta_id = ?, cerrado_at = ?
+                     WHERE id = ? AND estado = 'abierto'
+                       AND (SELECT COUNT(*) FROM pedido_items WHERE pedido_id = ? AND estado <> 'anulado') = ?
+                       AND (SELECT ROUND(COALESCE(SUM(cantidad * precio_unit), 0), 2) FROM pedido_items
+                            WHERE pedido_id = ? AND (estado = 'enviado' OR (? = 1 AND estado = 'borrador'))) = ROUND(?, 2)",
+                    vec![json!(venta), json!(2), json!("ped1"), json!("ped1"), json!(1), json!("ped1"), json!(1), json!(14000)],
+                ),
+                sent(
+                    "INSERT INTO sales (id, fecha, total, metodo_pago, mesa_nombre, propina)
+                     VALUES (?, 2, 14000, 'efectivo', 'Mesa 1',
+                       (SELECT ? FROM pedidos WHERE id = ? AND estado = 'cobrado' AND venta_id = ?))",
+                    vec![json!(venta), json!(1400), json!("ped1"), json!(venta)],
+                ),
+            ]
+        };
+        aplicar_transaccion(&ruta, &cobro("v1")).await.unwrap();
+        let segunda = aplicar_transaccion(&ruta, &cobro("v2")).await;
+        assert!(segunda.is_err(), "cobrar otra vez la misma cuenta debió fallar");
+
+        let mut c = abrir(&ruta).await;
+        let ventas: i64 = sqlx::query("SELECT COUNT(*) AS n FROM sales")
+            .fetch_one(&mut c)
+            .await
+            .unwrap()
+            .get("n");
+        let (venta, propina): (String, f64) =
+            sqlx::query_as("SELECT p.venta_id, s.propina FROM pedidos p JOIN sales s ON s.id = p.venta_id")
+                .fetch_one(&mut c)
+                .await
+                .unwrap();
+        assert_eq!(ventas, 1, "solo debe existir la venta del primer cobro");
+        assert_eq!(venta, "v1");
+        assert_eq!(propina, 1400.0);
+        drop(c);
+        let _ = std::fs::remove_file(&ruta);
     }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { actividadPorVendedor, type ActividadVendedor } from '../services/activity-repo';
+import { actividadPorVendedor, platosAnulados, type ActividadVendedor, type PlatoAnulado } from '../services/activity-repo';
 import type { Periodo } from '@/features/reportes/services/reports-repo';
-import { formatoCOP } from '@/shared/lib/format';
+import { fechaHora, formatoCOP } from '@/shared/lib/format';
 
 const PERIODOS: { id: Periodo; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
@@ -14,13 +14,15 @@ export function ActivityView() {
   const [periodo, setPeriodo] = useState<Periodo>('hoy');
   const [filas, setFilas] = useState<ActividadVendedor[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [anulados, setAnulados] = useState<PlatoAnulado[]>([]);
 
   useEffect(() => {
     let vivo = true;
     setCargando(true);
-    actividadPorVendedor(periodo).then((r) => {
+    Promise.all([actividadPorVendedor(periodo), platosAnulados(periodo)]).then(([r, a]) => {
       if (vivo) {
         setFilas(r);
+        setAnulados(a);
         setCargando(false);
       }
     });
@@ -107,6 +109,45 @@ export function ActivityView() {
           </table>
         </div>
       )}
+
+      {/* PRP-030: platos ya enviados a cocina que se anularon con PIN de administrador. */}
+      {!cargando && anulados.length > 0 && <TablaAnulados filas={anulados} />}
+    </div>
+  );
+}
+
+function TablaAnulados({ filas }: { filas: PlatoAnulado[] }) {
+  return (
+    <div className="mt-6">
+      <h3 className="mb-2 text-sm font-semibold text-white">Platos anulados ({filas.length})</h3>
+      <div className="overflow-x-auto rounded-xl border border-gray-800">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead>
+            <tr className="border-b border-gray-800 bg-gray-900 text-left text-xs uppercase tracking-wide text-gray-500">
+              <th className="px-4 py-3 font-medium">Cuándo</th>
+              <th className="px-4 py-3 font-medium">Mesa</th>
+              <th className="px-4 py-3 font-medium">Plato</th>
+              <th className="px-4 py-3 text-right font-medium">Valor</th>
+              <th className="px-4 py-3 font-medium">Motivo</th>
+              <th className="px-4 py-3 font-medium">Autorizó</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr key={f.id} className="border-b border-gray-800 last:border-0">
+                <td className="px-4 py-3 text-gray-400">{fechaHora(f.fecha)}</td>
+                <td className="px-4 py-3 text-gray-300">{f.mesaNombre}</td>
+                <td className="px-4 py-3 text-white">
+                  {f.cantidad} × {f.plato}
+                </td>
+                <td className="px-4 py-3 text-right text-gray-300">{formatoCOP(f.valor)}</td>
+                <td className="px-4 py-3 text-gray-300">{f.motivo}</td>
+                <td className="px-4 py-3 text-gray-300">{f.autorizo}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
