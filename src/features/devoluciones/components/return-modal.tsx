@@ -36,16 +36,17 @@ export function ReturnModal({
 
   function cambiar(linea: LineaDevolvible, delta: number) {
     setCantidades((prev) => {
-      const actual = prev[linea.productId] ?? 0;
+      // Por línea (no por producto): el mismo plato puede venir en dos líneas.
+      const actual = prev[linea.saleItemId] ?? 0;
       const nuevo = Math.max(0, Math.min(linea.devolvible, actual + delta));
-      return { ...prev, [linea.productId]: nuevo };
+      return { ...prev, [linea.saleItemId]: nuevo };
     });
   }
 
   const totalDevolver = useMemo(
     () =>
       lineas.reduce(
-        (acc, l) => acc + (cantidades[l.productId] ?? 0) * l.precioUnit,
+        (acc, l) => acc + (cantidades[l.saleItemId] ?? 0) * l.precioUnit,
         0
       ),
     [lineas, cantidades]
@@ -59,7 +60,7 @@ export function ReturnModal({
     setGuardando(true);
     try {
       const items = lineas
-        .map((l) => ({ productId: l.productId, cantidad: cantidades[l.productId] ?? 0 }))
+        .map((l) => ({ saleItemId: l.saleItemId, productId: l.productId, cantidad: cantidades[l.saleItemId] ?? 0 }))
         .filter((it) => it.cantidad > 0);
       await registrarDevolucion(venta.id, items, motivo, vendedor?.id ?? null);
       onDone();
@@ -102,15 +103,16 @@ export function ReturnModal({
           <>
             <div className="mb-4 flex flex-col gap-2">
               {lineas.map((l) => {
-                const cant = cantidades[l.productId] ?? 0;
+                const cant = cantidades[l.saleItemId] ?? 0;
                 const agotado = l.devolvible <= 0;
                 return (
                   <div
-                    key={l.productId}
+                    key={l.saleItemId}
                     className="flex items-center justify-between rounded-xl bg-gray-800/60 px-3 py-2.5"
                   >
                     <div>
                       <p className="text-sm font-medium text-white">{l.nombre}</p>
+                      {l.detalle && <p className="text-xs text-gray-400">{l.detalle}</p>}
                       <p className="text-xs text-gray-500">
                         Vendidas: {l.vendidas}
                         {l.devueltas > 0 && ` · ya devueltas: ${l.devueltas}`} ·{' '}

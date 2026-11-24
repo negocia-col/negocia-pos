@@ -5,6 +5,7 @@ import { newId } from '@/shared/lib/id';
 import { nombresPorId } from '@/db/consultas';
 import { calcularTotal, subtotalLinea } from '../lib/totales';
 import { exigirEntero, movimientoSiManejaStock } from '@/features/inventario/services/movimientos';
+import { limpiarDetalle } from '@/features/restaurante/lib/opciones';
 
 export type MetodoPago = 'efectivo' | 'transferencia' | 'credito';
 
@@ -18,6 +19,11 @@ export interface ItemCarrito {
   precioLista?: number;
   /** El precio vino de la voz o del texto dictado, no del inventario. */
   precioDicho?: boolean;
+  /**
+   * PRP-030: opciones escogidas y texto del día ("Fríjol · Res (+$ 2.000)").
+   * Con detalle, el mismo plato con opciones distintas va en líneas distintas.
+   */
+  detalle?: string | null;
 }
 
 export interface NuevaVenta {
@@ -59,6 +65,7 @@ export interface Venta {
 
 export interface LineaVenta {
   nombre: string;
+  detalle: string | null;
   cantidad: number;
   precioUnit: number;
   subtotal: number;
@@ -110,6 +117,7 @@ export async function registrarVenta(
         // Costo de hoy congelado en la línea: la ganancia histórica no cambia si el costo sube.
         costoUnit: sql`(SELECT costo FROM products WHERE id = ${it.productId})`,
         subtotal: subtotalLinea(it),
+        detalle: limpiarDetalle(it.detalle),
       })
     );
     // Descuento relativo en SQL (no leer-luego-escribir): el stock nunca baja de 0.
@@ -214,6 +222,7 @@ export async function detalleVenta(saleId: string): Promise<LineaVenta[]> {
   const nombres = await nombresPorId(products, lineas.map((l) => l.productId));
   return lineas.map((l) => ({
     nombre: nombres.get(l.productId) ?? 'Producto',
+    detalle: l.detalle,
     cantidad: l.cantidad,
     precioUnit: l.precioUnit,
     subtotal: l.subtotal,

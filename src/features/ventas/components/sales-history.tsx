@@ -61,6 +61,7 @@ export function SalesHistory() {
         items: lineas.map((l) => ({
           productId: '',
           nombre: l.nombre,
+          detalle: l.detalle,
           cantidad: l.cantidad,
           precioUnit: l.precioUnit,
         })),

@@ -11,8 +11,12 @@ import { recalcularSaldo } from '@/features/creditos/services/saldo-sql';
 
 /** Una línea de una venta con cuánto se puede aún devolver. */
 export interface LineaDevolvible {
+  /** PRP-030: id de la línea vendida (el mismo plato puede venir en dos líneas). */
+  saleItemId: string;
   productId: string;
   nombre: string;
+  /** Opciones escogidas ("Fríjol · Res (+$ 2.000)"), null si no tiene. */
+  detalle: string | null;
   vendidas: number;
   devueltas: number;
   /** vendidas − devueltas: el tope que el cajero puede devolver de esta línea. */
@@ -20,8 +24,9 @@ export interface LineaDevolvible {
   precioUnit: number;
 }
 
-/** Producto a devolver dentro de una devolución. */
+/** Producto a devolver dentro de una devolución. Con `saleItemId` va a esa línea. */
 export interface ItemDevolucion {
+  saleItemId?: string;
   productId: string;
   cantidad: number;
 }
@@ -38,9 +43,11 @@ export async function lineasDevolvibles(saleId: string): Promise<LineaDevolvible
   ]);
   const nombres = await nombresPorId(products, lineas.map((l) => l.productId));
 
-  return calcularTopes(lineas, devs).map((t) => ({
+  return calcularTopes(lineas, devs).map((t, i) => ({
+    saleItemId: lineas[i].id,
     productId: t.productId,
     nombre: nombres.get(t.productId) ?? 'Producto',
+    detalle: lineas[i].detalle,
     vendidas: t.vendidas,
     devueltas: t.devueltas,
     devolvible: t.devolvible,
@@ -78,6 +85,7 @@ export async function registrarDevolucion(
         id: returnId,
         saleId,
         productId: it.productId,
+        saleItemId: it.saleItemId ?? null,
         cantidad: it.cantidad,
         fecha,
         motivo: limpio,
@@ -96,9 +104,9 @@ export async function registrarDevolucion(
   }
 
   // Venta fiada: lo devuelto baja la deuda (precio de la línea vendida × cantidad).
-  const precios = new Map(devolvibles.map((l) => [l.productId, l.precioUnit]));
+  const precios = new Map(devolvibles.map((l) => [l.saleItemId, l.precioUnit]));
   const valorDevuelto = aDevolver.reduce(
-    (a, it) => a + subtotalLinea({ cantidad: it.cantidad, precioUnit: precios.get(it.productId) ?? 0 }),
+    (a, it) => a + subtotalLinea({ cantidad: it.cantidad, precioUnit: precios.get(it.saleItemId ?? '') ?? 0 }),
     0
   );
   const [credito] = await db.select().from(credits).where(eq(credits.saleId, saleId));

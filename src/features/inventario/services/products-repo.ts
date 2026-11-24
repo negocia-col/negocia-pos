@@ -19,6 +19,10 @@ export interface Producto {
   activo: boolean;
   /** PRP-030: false = plato (no lleva inventario: no descuenta ni alerta). */
   manejaStock: boolean;
+  /** PRP-030 (carta del día): false = hoy no hay. Solo cuenta en modo restaurante. */
+  disponibleHoy: boolean;
+  /** PRP-030: "Sopa de hoy: ajiaco". */
+  textoDelDia: string | null;
   /** true cuando el stock cayó al mínimo o por debajo (alerta de reposición). */
   bajoStock: boolean;
 }
@@ -78,6 +82,8 @@ function toProducto(
     stockMin: row.stockMin,
     activo: row.activo,
     manejaStock: row.manejaStock,
+    disponibleHoy: row.disponibleHoy,
+    textoDelDia: row.textoDelDia,
     bajoStock: esBajoStock(row.stock, row.stockMin, row.manejaStock),
   };
 }
@@ -153,7 +159,8 @@ async function validarCodigoBarrasUnico(codigo: string | null, excepto?: string)
   }
 }
 
-export async function crearProducto(data: DatosProducto): Promise<void> {
+/** Crea el producto y devuelve su id (para guardarle opciones después). */
+export async function crearProducto(data: DatosProducto): Promise<string> {
   const db = getDb();
   const datos = normalizar(data);
   await validarCodigoBarrasUnico(datos.codigoBarras);
@@ -164,6 +171,7 @@ export async function crearProducto(data: DatosProducto): Promise<void> {
     db.insert(products).values({ id, ...datos, activo: true, createdAt: new Date(), catalogoAt: new Date() }),
     ...(datos.stock !== 0 ? [movimiento(id, datos.stock, 'entrada', 'alta')] : []),
   ]);
+  return id;
 }
 
 export async function editarProducto(id: string, data: DatosProducto): Promise<void> {

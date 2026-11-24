@@ -109,3 +109,37 @@ describe('validarDevolucion', () => {
     ).toEqual([{ productId: 'pan', cantidad: 2 }]);
   });
 });
+
+describe('PRP-030: el mismo producto en dos líneas', () => {
+  const dos = [
+    { id: 'l1', productId: 'almuerzo', cantidad: 1, precioUnit: 14000 },
+    { id: 'l2', productId: 'almuerzo', cantidad: 2, precioUnit: 16000 },
+  ];
+
+  it('una devolución con línea cuenta solo en su línea', () => {
+    const r = calcularTopes(dos, [{ saleItemId: 'l2', productId: 'almuerzo', cantidad: 1 }]);
+    expect(r.map((l) => l.devolvible)).toEqual([1, 1]);
+  });
+
+  it('una devolución vieja (sin línea) se reparte en orden', () => {
+    const r = calcularTopes(dos, [{ productId: 'almuerzo', cantidad: 2 }]);
+    expect(r.map((l) => l.devolvible)).toEqual([0, 1]);
+  });
+
+  it('pedir por línea respeta el tope de esa línea, aunque la otra tenga cupo', () => {
+    const topes = calcularTopes(dos, []);
+    expect(() => validarDevolucion(topes, [{ saleItemId: 'l1', productId: 'almuerzo', cantidad: 2 }])).toThrow(
+      'No puedes devolver más de lo vendido'
+    );
+    expect(validarDevolucion(topes, [{ saleItemId: 'l2', productId: 'almuerzo', cantidad: 2 }])).toEqual([
+      { saleItemId: 'l2', productId: 'almuerzo', cantidad: 2 },
+    ]);
+  });
+
+  it('pedir solo por producto se reparte entre sus líneas', () => {
+    expect(validarDevolucion(calcularTopes(dos, []), [{ productId: 'almuerzo', cantidad: 3 }])).toEqual([
+      { saleItemId: 'l1', productId: 'almuerzo', cantidad: 1 },
+      { saleItemId: 'l2', productId: 'almuerzo', cantidad: 2 },
+    ]);
+  });
+});

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   crearProducto,
   editarProducto,
@@ -7,6 +7,10 @@ import {
 } from '../services/products-repo';
 import { crearCategoria, type Categoria } from '../services/categories-repo';
 import { crearProveedor, type Proveedor } from '../services/suppliers-repo';
+import { useEsRestaurante } from '@/features/negocio/store/tipo-negocio-store';
+import { OpcionesEditor } from '@/features/restaurante/components/opciones-editor';
+import { gruposDe, guardarOpciones } from '@/features/restaurante/services/opciones-repo';
+import { validarGrupos, type GrupoOpciones } from '@/features/restaurante/lib/opciones';
 
 interface ProductFormProps {
   producto: Producto | null;
@@ -43,6 +47,14 @@ export function ProductForm({
   const [provs, setProvs] = useState(proveedores);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  // PRP-030: opciones del plato (solo restaurante). null = aún no se leyeron:
+  // así no se borran las que ya tenía si se guarda antes de cargarlas.
+  const esRestaurante = useEsRestaurante();
+  const [grupos, setGrupos] = useState<GrupoOpciones[] | null>(esNuevo ? [] : null);
+  useEffect(() => {
+    if (!esRestaurante || esNuevo) return;
+    gruposDe(producto.id).then(setGrupos, (e: unknown) => setError(String(e)));
+  }, [esRestaurante, esNuevo, producto?.id]);
 
   function num(v: string): number {
     const n = parseFloat(v.replace(',', '.'));
@@ -65,8 +77,11 @@ export function ProductForm({
       manejaStock,
     };
     try {
-      if (esNuevo) await crearProducto(data);
-      else await editarProducto(producto.id, data);
+      // Las opciones se revisan ANTES de guardar el plato: si están mal, no se guarda nada.
+      const opciones = esRestaurante && grupos ? validarGrupos(grupos) : null;
+      const id = esNuevo ? await crearProducto(data) : producto.id;
+      if (!esNuevo) await editarProducto(producto.id, data);
+      if (opciones) await guardarOpciones(id, opciones);
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -76,7 +91,7 @@ export function ProductForm({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
-      <div className="max-h-[90vh] w-full max-w-md overflow-auto rounded-2xl bg-gray-900 p-6">
+      <div className={`max-h-[90vh] w-full ${esRestaurante ? 'max-w-lg' : 'max-w-md'} overflow-auto rounded-2xl bg-gray-900 p-6`}>
         <h3 className="mb-4 text-lg font-semibold text-white">
           {esNuevo ? 'Nuevo producto' : 'Editar producto'}
         </h3>
@@ -183,6 +198,13 @@ export function ProductForm({
               setProveedorId(p.id);
             }}
           />
+
+          {esRestaurante &&
+            (grupos ? (
+              <OpcionesEditor grupos={grupos} onChange={setGrupos} />
+            ) : (
+              <p className="text-xs text-gray-500">Cargando opciones…</p>
+            ))}
 
           {error && <p className="text-sm text-red-400">{error}</p>}
 
