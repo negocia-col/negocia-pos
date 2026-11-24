@@ -20,6 +20,8 @@ export function PinPad({ pin, onChange, maxLength = 6, error = false }: PinPadPr
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      // Si se escribe en un campo de texto de la misma pantalla (p. ej. el motivo), no es el PIN.
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key >= '0' && e.key <= '9') agregar(e.key);
       else if (e.key === 'Backspace') borrar();
     }

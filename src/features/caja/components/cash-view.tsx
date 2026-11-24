@@ -117,6 +117,7 @@ export function CashView() {
           <p className="mt-1 text-xs text-gray-500">
             Base {formatoCOP(resumen.baseHoy)} + ventas efectivo{' '}
             {formatoCOP(resumen.ventasEfectivoHoy)}
+            {resumen.propinasEfectivoHoy > 0 && <> + propinas {formatoCOP(resumen.propinasEfectivoHoy)}</>}
             {resumen.abonosEfectivoHoy > 0 && <> + abonos {formatoCOP(resumen.abonosEfectivoHoy)}</>}{' '}
             − gastos {formatoCOP(resumen.gastosHoy)}
             {resumen.devolucionesHoy > 0 && (

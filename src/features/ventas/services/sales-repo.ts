@@ -6,8 +6,20 @@ import { nombresPorId } from '@/db/consultas';
 import { calcularTotal, subtotalLinea } from '../lib/totales';
 import { exigirEntero, movimientoSiManejaStock } from '@/features/inventario/services/movimientos';
 import { limpiarDetalle } from '@/features/restaurante/lib/opciones';
+import { sqlCerrarCuenta, sqlPropinaDeLaCuenta, type VentaDeMesa } from '@/features/restaurante/services/pedidos-sql';
+import type { TipoPago } from '@/features/negocio/services/payment-methods-repo';
 
 export type MetodoPago = 'efectivo' | 'transferencia' | 'credito';
+
+/**
+ * El enum viejo que le corresponde a un tipo. El puente y la historia siguen
+ * leyendo `metodo_pago`, así que se sigue escribiendo mientras exista.
+ */
+export function metodoLegacy(tipo: TipoPago): MetodoPago {
+  if (tipo === 'efectivo') return 'efectivo';
+  if (tipo === 'fiado') return 'credito';
+  return 'transferencia'; // transferencia y tarjeta
+}
 
 /** Una línea del carrito lista para cobrar. */
 export interface ItemCarrito {
@@ -34,6 +46,8 @@ export interface NuevaVenta {
   metodoTipo?: string | null;
   esCredito?: boolean;
   items: ItemCarrito[];
+  /** PRP-030: cobro de la cuenta de una mesa (propina aparte, fuera del total). */
+  mesa?: VentaDeMesa;
 }
 
 /** Lo que se devuelve tras cobrar, para imprimir el recibo. */
@@ -45,6 +59,10 @@ export interface VentaRegistrada {
   total: number;
   metodoPago: MetodoPago;
   items: ItemCarrito[];
+  /** PRP-030: solo en ventas de mesa. La propina NO está dentro de `total`. */
+  mesaNombre?: string | null;
+  meseroNombre?: string | null;
+  propina?: number;
 }
 
 export interface Venta {
@@ -61,6 +79,10 @@ export interface Venta {
   metodoTipo: string | null;
   esCredito: boolean;
   numItems: number;
+  /** PRP-030: venta de mesa (null = mostrador) y su propina (fuera de total). */
+  mesaNombre: string | null;
+  meseroNombre: string | null;
+  propina: number;
 }
 
 export interface LineaVenta {
@@ -71,9 +93,38 @@ export interface LineaVenta {
   subtotal: number;
 }
 
+/** Líneas de la venta + descuento de stock (y su movimiento) de cada una. */
+function queriesDeLineas(saleId: string, items: ItemCarrito[]): QueryConstruible[] {
+  const db = getDb();
+  return items.flatMap((it) => [
+    db.insert(saleItems).values({
+      id: newId(),
+      saleId,
+      productId: it.productId,
+      cantidad: it.cantidad,
+      precioUnit: it.precioUnit,
+      // Costo de hoy congelado en la línea: la ganancia histórica no cambia si el costo sube.
+      costoUnit: sql`(SELECT costo FROM products WHERE id = ${it.productId})`,
+      subtotal: subtotalLinea(it),
+      detalle: limpiarDetalle(it.detalle),
+    }),
+    // Descuento relativo en SQL (no leer-luego-escribir): el stock nunca baja de 0.
+    // El producto NO se marca para re-subir: a la nube viaja el movimiento.
+    // PRP-030: un plato (maneja_stock = 0) no descuenta ni deja movimiento; la
+    // condición va dentro de la misma sentencia.
+    db
+      .update(products)
+      .set({ stock: sql`MAX(0, ${products.stock} - ${it.cantidad})` })
+      .where(and(eq(products.id, it.productId), eq(products.manejaStock, true))),
+    movimientoSiManejaStock(it.productId, -it.cantidad, 'venta', saleId),
+  ]);
+}
+
 /**
  * Registra una venta: inserta la venta, sus líneas y descuenta el stock de cada producto.
  * Devuelve los datos para el recibo. Un solo cajero por instalación → operaciones secuenciales.
+ * PRP-030: con `data.mesa` es el cobro de una mesa: la cuenta se cierra en la
+ * MISMA transacción y, si otro ya la cobró, la venta no se crea (ver pedidos-sql.ts).
  */
 export async function registrarVenta(
   data: NuevaVenta,
@@ -86,14 +137,15 @@ export async function registrarVenta(
   const fecha = new Date();
   const total = calcularTotal(data.items);
   const saleId = newId();
+  const mesa = data.mesa;
 
-  // Todo en una sola transacción: venta + líneas + descuento de stock (+ crédito
-  // si es fiada). Si algo falla a medias, no se guarda nada (rollback en Rust).
+  // Todo en una sola transacción: (cuenta de la mesa) + venta + líneas + stock
+  // (+ crédito si es fiada). Si algo falla a medias, no se guarda nada (rollback en Rust).
   const queries: QueryConstruible[] = [
+    ...(mesa ? sqlCerrarCuenta(mesa, saleId, fecha.getTime()) : []),
     db.insert(sales).values({
       id: saleId,
-      // Numeración corrida asignada por la base dentro de la misma transacción
-      // (un solo cajero por instalación → sin carreras).
+      // Numeración corrida asignada por la base dentro de la misma transacción.
       consecutivo: sql`(SELECT COALESCE(MAX(consecutivo), 0) + 1 FROM sales)`,
       fecha,
       vendedorId: data.vendedorId,
@@ -103,61 +155,28 @@ export async function registrarVenta(
       metodoPagoId: data.metodoPagoId ?? null,
       metodoTipo: (data.metodoTipo ?? null) as 'efectivo' | 'transferencia' | 'tarjeta' | 'fiado' | null,
       esCredito: data.esCredito ?? false,
+      ...(mesa && {
+        mesaNombre: mesa.mesaNombre,
+        meseroNombre: mesa.meseroNombre,
+        propina: sqlPropinaDeLaCuenta(mesa.pedidoId, saleId, mesa.propina),
+      }),
     }),
+    ...queriesDeLineas(saleId, data.items),
   ];
-
-  for (const it of data.items) {
-    queries.push(
-      db.insert(saleItems).values({
-        id: newId(),
-        saleId,
-        productId: it.productId,
-        cantidad: it.cantidad,
-        precioUnit: it.precioUnit,
-        // Costo de hoy congelado en la línea: la ganancia histórica no cambia si el costo sube.
-        costoUnit: sql`(SELECT costo FROM products WHERE id = ${it.productId})`,
-        subtotal: subtotalLinea(it),
-        detalle: limpiarDetalle(it.detalle),
-      })
-    );
-    // Descuento relativo en SQL (no leer-luego-escribir): el stock nunca baja de 0.
-    // El producto NO se marca para re-subir: a la nube viaja el movimiento.
-    // PRP-030: un plato (maneja_stock = 0) no descuenta ni deja movimiento; la
-    // condición va dentro de la misma sentencia.
-    queries.push(
-      db
-        .update(products)
-        .set({ stock: sql`MAX(0, ${products.stock} - ${it.cantidad})` })
-        .where(and(eq(products.id, it.productId), eq(products.manejaStock, true))),
-      movimientoSiManejaStock(it.productId, -it.cantidad, 'venta', saleId)
-    );
-  }
 
   // Venta fiada: abre el crédito del cliente con el saldo completo por cobrar.
   if ((data.esCredito ?? false) && data.clienteId) {
     queries.push(
       db.insert(credits).values({
-        id: newId(),
-        clienteId: data.clienteId,
-        saleId,
-        montoTotal: total,
-        saldo: total,
-        estado: 'activo',
-        createdAt: fecha,
+        id: newId(), clienteId: data.clienteId, saleId, montoTotal: total, saldo: total, estado: 'activo', createdAt: fecha,
       })
     );
   }
-
   queries.push(...extras);
-
   await ejecutarTransaccion(queries);
 
   // El número quedó asignado dentro de la transacción: se lee para el recibo.
-  const [fila] = await db
-    .select({ consecutivo: sales.consecutivo })
-    .from(sales)
-    .where(eq(sales.id, saleId));
-
+  const [fila] = await db.select({ consecutivo: sales.consecutivo }).from(sales).where(eq(sales.id, saleId));
   return {
     id: saleId,
     consecutivo: fila?.consecutivo ?? null,
@@ -165,6 +184,7 @@ export async function registrarVenta(
     total,
     metodoPago: data.metodoPago,
     items: data.items,
+    ...(mesa && { mesaNombre: mesa.mesaNombre, meseroNombre: mesa.meseroNombre, propina: mesa.propina }),
   };
 }
 
@@ -199,6 +219,9 @@ export async function listarVentas(limite = 100): Promise<Venta[]> {
     metodoTipo: f.metodoTipo,
     esCredito: f.esCredito,
     numItems: conteo.get(f.id) ?? 0,
+    mesaNombre: f.mesaNombre,
+    meseroNombre: f.meseroNombre,
+    propina: f.propina,
   }));
 }
 

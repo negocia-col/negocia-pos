@@ -127,6 +127,25 @@ export function BusinessView() {
                 </Campo>
               )}
             </div>
+            {/* PRP-030: solo restaurante. Sale en la pre-cuenta y se precalcula al cobrar. */}
+            {negocio.tipoNegocio === 'restaurant' && (
+              <div className="mt-3 max-w-xs">
+                <Campo etiqueta="Propina sugerida % (0 la apaga)">
+                  <input
+                    inputMode="decimal"
+                    value={String(negocio.propinaSugeridaPct)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value.replace(',', '.').replace(/[^\d.]/g, ''));
+                      set({ propinaSugeridaPct: Number.isFinite(v) ? Math.min(100, v) : 0 });
+                    }}
+                    className="w-full rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-200 outline-none focus:ring-1 focus:ring-green-500"
+                  />
+                </Campo>
+                <p className="mt-1 text-xs text-gray-500">
+                  La propina es voluntaria: no suma en ventas ni en utilidad.
+                </p>
+              </div>
+            )}
           </section>
 
           <PaymentMethodsManager />

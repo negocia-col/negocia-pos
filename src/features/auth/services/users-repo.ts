@@ -123,3 +123,19 @@ export async function autenticarPorPin(id: string, pin: string): Promise<Vendedo
   const ok = await verifyPin(pin, row.pinHash);
   return ok ? toVendedor(row) : null;
 }
+
+/**
+ * PRP-030: autorización de un administrador con su PIN (sin elegir nombre):
+ * prueba el PIN contra cada admin activo. Devuelve el admin o null.
+ */
+export async function autorizarAdminPorPin(pin: string): Promise<Vendedor | null> {
+  if (!/^\d{4,6}$/.test(pin)) return null;
+  const admins = await getDb()
+    .select()
+    .from(users)
+    .where(and(eq(users.rol, 'admin'), eq(users.activo, true)));
+  for (const row of admins) {
+    if (await verifyPin(pin, row.pinHash)) return toVendedor(row);
+  }
+  return null;
+}

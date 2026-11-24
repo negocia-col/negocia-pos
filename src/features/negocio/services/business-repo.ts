@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion } from '@/db';
 import { business } from '@/db/schema';
+import { validarPorcentajePropina } from '@/features/restaurante/lib/mesas';
 
 /** Renglones editables del recibo: 5 de encabezado y 3 de pie. */
 export interface ConfigRecibo {
@@ -18,6 +19,8 @@ export interface Negocio {
   recibo: ConfigRecibo;
   /** PRP-030: 'store' (tienda) | 'restaurant' | lo que mande la web ('bakery'…). */
   tipoNegocio: string;
+  /** PRP-030: propina voluntaria sugerida en % (restaurante). 0 = apagada. */
+  propinaSugeridaPct: number;
 }
 
 /** Tipos que se eligen en la caja sin vincular. Vinculada, el tipo lo manda la web. */
@@ -60,6 +63,7 @@ export async function obtenerNegocio(): Promise<Negocio> {
       logo: null,
       recibo: normalizarRecibo(null),
       tipoNegocio: 'store',
+      propinaSugeridaPct: 10,
     };
   }
   let recibo: ConfigRecibo = RECIBO_VACIO;
@@ -76,6 +80,7 @@ export async function obtenerNegocio(): Promise<Negocio> {
     logo: f.logoUrl,
     recibo,
     tipoNegocio: f.tipoNegocio,
+    propinaSugeridaPct: f.propinaSugeridaPct,
   };
 }
 
@@ -90,6 +95,8 @@ export async function guardarNegocio(n: Negocio): Promise<void> {
     logoUrl: n.logo,
     reciboConfig: JSON.stringify(normalizarRecibo(n.recibo)),
     tipoNegocio: n.tipoNegocio || 'store',
+    // Quien no manda el % (llamadas viejas) no lo cambia.
+    ...(n.propinaSugeridaPct !== undefined && { propinaSugeridaPct: validarPorcentajePropina(n.propinaSugeridaPct) }),
   };
   const filas = await db.select().from(business).limit(1);
   if (filas[0]) {
@@ -121,4 +128,10 @@ export async function guardarTipoNegocio(tipo: string): Promise<void> {
 export async function obtenerTipoNegocio(): Promise<string> {
   const [f] = await getDb().select({ tipo: business.tipoNegocio }).from(business).limit(1);
   return f?.tipo ?? 'store';
+}
+
+/** PRP-030: % de propina sugerida (10 si aún no hay fila del negocio). */
+export async function obtenerPropinaSugerida(): Promise<number> {
+  const [f] = await getDb().select({ pct: business.propinaSugeridaPct }).from(business).limit(1);
+  return f?.pct ?? 10;
 }

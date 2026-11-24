@@ -5,6 +5,8 @@ export interface VentaCaja {
   fecha: Date;
   metodoPago: string;
   total: number;
+  /** PRP-030: propina voluntaria (fuera de total). Opcional: 0 si no viene. */
+  propina?: number;
 }
 
 export interface AbonoCaja {
@@ -47,21 +49,24 @@ export interface TotalesCaja {
   abonosEfectivoHoy: number;
   gastosHoy: number;
   devolucionesHoy: number;
+  /** PRP-030: propinas cobradas hoy en efectivo. Están en el cajón, pero NO son ventas. */
+  propinasEfectivoHoy: number;
   efectivoEsperado: number;
 }
 
 /**
  * Cuánto efectivo debería haber en el cajón:
- * base + ventas en efectivo + abonos − gastos − devoluciones de ventas en efectivo.
+ * base + ventas en efectivo + propinas en efectivo + abonos − gastos − devoluciones de ventas en efectivo.
  * Transferencias y fiado nuevo no tocan el cajón. Las devoluciones valen el precio
  * de la línea original × cantidad.
  */
 export function calcularEfectivoEsperado(e: EntradaResumenCaja): TotalesCaja {
   const esHoy = (f: Date) => esDeHoy(f, e.hoy);
 
-  const ventasEfectivoHoy = e.ventas
-    .filter((v) => v.metodoPago === 'efectivo' && esHoy(v.fecha))
-    .reduce((a, v) => a + v.total, 0);
+  const enEfectivoHoy = e.ventas.filter((v) => v.metodoPago === 'efectivo' && esHoy(v.fecha));
+  const ventasEfectivoHoy = enEfectivoHoy.reduce((a, v) => a + v.total, 0);
+  // PRP-030: la propina entra al cajón pero va en su propia línea (no es venta).
+  const propinasEfectivoHoy = enEfectivoHoy.reduce((a, v) => a + (v.propina ?? 0), 0);
   // Los abonos de fiado se reciben en el mostrador (efectivo): suman al cajón.
   const abonosEfectivoHoy = e.abonos.filter((p) => esHoy(p.fecha)).reduce((a, p) => a + p.monto, 0);
   const gastosHoy = e.gastos.filter((g) => esHoy(g.fecha)).reduce((a, g) => a + g.monto, 0);
@@ -79,6 +84,8 @@ export function calcularEfectivoEsperado(e: EntradaResumenCaja): TotalesCaja {
     abonosEfectivoHoy,
     gastosHoy,
     devolucionesHoy,
-    efectivoEsperado: e.baseHoy + ventasEfectivoHoy + abonosEfectivoHoy - gastosHoy - devolucionesHoy,
+    propinasEfectivoHoy,
+    efectivoEsperado:
+      e.baseHoy + ventasEfectivoHoy + propinasEfectivoHoy + abonosEfectivoHoy - gastosHoy - devolucionesHoy,
   };
 }

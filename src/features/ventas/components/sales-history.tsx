@@ -65,6 +65,8 @@ export function SalesHistory() {
           cantidad: l.cantidad,
           precioUnit: l.precioUnit,
         })),
+        // PRP-030: la venta de una mesa se reimprime con mesa y propina.
+        ...(v.mesaNombre && { mesaNombre: v.mesaNombre, meseroNombre: v.meseroNombre, propina: v.propina }),
       },
       vendedor: v.vendedorNombre ?? 'NegocIA',
       cliente: v.clienteNombre,

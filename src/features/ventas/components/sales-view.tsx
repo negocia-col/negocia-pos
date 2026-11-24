@@ -6,6 +6,7 @@ import {
 } from '@/features/inventario/services/products-repo';
 import { listarClientes, type Cliente } from '@/features/clientes/services/customers-repo';
 import {
+  metodoLegacy,
   registrarVenta,
   type MetodoPago,
   type VentaRegistrada,
@@ -20,7 +21,6 @@ import { CustomersManager } from '@/features/clientes/components/customers-manag
 import {
   listarFormasDeCobro,
   type FormaDeCobro,
-  type TipoPago,
 } from '@/features/negocio/services/payment-methods-repo';
 import { CartRow, ProductoCard } from './cart-items';
 import { useEsRestaurante } from '@/features/negocio/store/tipo-negocio-store';
@@ -28,16 +28,6 @@ import { gruposPorProducto } from '@/features/restaurante/services/opciones-repo
 import { SelectorOpciones } from '@/features/restaurante/components/selector-opciones';
 import { armarDetalle, type GrupoOpciones, type LineaConOpciones } from '@/features/restaurante/lib/opciones';
 import { agregarAlCarrito, claveDe, unidadesEnCarrito } from '../lib/carrito';
-
-/**
- * El enum viejo que le corresponde a un tipo. El puente y la historia siguen
- * leyendo `metodo_pago`, así que se sigue escribiendo mientras exista.
- */
-function metodoLegacy(tipo: TipoPago): MetodoPago {
-  if (tipo === 'efectivo') return 'efectivo';
-  if (tipo === 'fiado') return 'credito';
-  return 'transferencia';  // transferencia y tarjeta
-}
 
 /** Plato esperando que el cajero escoja sus opciones. */
 interface Eligiendo {

@@ -1,6 +1,7 @@
-import { and, gte, isNull } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { users, sales, creditPayments, expenses, wastage, returns, cashCounts } from '@/db/schema';
+import { users, sales, creditPayments, expenses, wastage, returns, cashCounts, pedidoItems, pedidos, mesas, products } from '@/db/schema';
+import { nombresPorId, porIds } from '@/db/consultas';
 import { inicioDePeriodo } from '@/shared/lib/fechas';
 import type { Periodo } from '@/features/reportes/services/reports-repo';
 
@@ -96,4 +97,47 @@ export async function actividadPorVendedor(periodo: Periodo): Promise<ActividadV
   }
 
   return [...base.values()].sort((a, b) => b.ventasMonto - a.ventasMonto);
+}
+
+/** PRP-030: un plato enviado a cocina que se anuló (quién autorizó, qué, cuándo, por qué). */
+export interface PlatoAnulado {
+  id: string;
+  fecha: Date;
+  mesaNombre: string;
+  plato: string;
+  cantidad: number;
+  valor: number;
+  motivo: string;
+  autorizo: string;
+}
+
+/** Platos anulados en el periodo, más recientes primero. */
+export async function platosAnulados(periodo: Periodo): Promise<PlatoAnulado[]> {
+  const db = getDb();
+  const desde = inicioDePeriodo(periodo);
+  const filas = await db
+    .select()
+    .from(pedidoItems)
+    .where(and(eq(pedidoItems.estado, 'anulado'), desde ? gte(pedidoItems.anuladoAt, desde) : undefined))
+    .orderBy(desc(pedidoItems.anuladoAt));
+  if (filas.length === 0) return [];
+  const peds = await porIds(filas.map((f) => f.pedidoId), (b) =>
+    db.select({ id: pedidos.id, mesaId: pedidos.mesaId }).from(pedidos).where(inArray(pedidos.id, b))
+  );
+  const mesaDe = new Map(peds.map((p) => [p.id, p.mesaId]));
+  const [nombresMesa, platos, admins] = await Promise.all([
+    nombresPorId(mesas, peds.map((p) => p.mesaId)),
+    nombresPorId(products, filas.map((f) => f.productId)),
+    nombresPorId(users, filas.map((f) => f.anuladoPor)),
+  ]);
+  return filas.map((f) => ({
+    id: f.id,
+    fecha: f.anuladoAt ?? f.createdAt,
+    mesaNombre: nombresMesa.get(mesaDe.get(f.pedidoId) ?? '') ?? 'Mesa',
+    plato: platos.get(f.productId) ?? 'Producto',
+    cantidad: f.cantidad,
+    valor: f.cantidad * f.precioUnit,
+    motivo: f.motivoAnulacion ?? '',
+    autorizo: f.anuladoPor ? admins.get(f.anuladoPor) ?? '—' : '—',
+  }));
 }
