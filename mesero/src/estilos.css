@@ -1,0 +1,99 @@
+/* PRP-030 · Fase 5: página del mesero. Pensada para Android barato y el pulgar:
+   botones de 52 px o más, letra grande, alto contraste, sin fuentes externas. */
+:root {
+  --fondo: #0f172a;
+  --caja: #1e293b;
+  --borde: #334155;
+  --texto: #f1f5f9;
+  --tenue: #94a3b8;
+  --ambar: #f59e0b;
+  --verde: #22c55e;
+  --rojo: #f87171;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fondo); color: var(--texto); }
+body { font: 17px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; border-radius: 14px; background: var(--caja); min-height: 52px; padding: 0 16px; }
+button:disabled { opacity: 0.4; cursor: default; }
+button:active:not(:disabled) { filter: brightness(1.25); }
+main { max-width: 640px; margin: 0 auto; padding: 0 12px 24px; }
+main.con-pie { padding-bottom: 170px; }
+.centro { text-align: center; padding: 40px 16px; }
+.tenue { color: var(--tenue); }
+.chico { font-size: 14px; }
+.bloque { display: block; }
+.barra { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; background: var(--fondo); }
+.barra strong { font-size: 20px; }
+.enlace { background: none; min-height: 44px; padding: 0 4px; color: var(--ambar); font-weight: 600; }
+.aviso { margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: var(--caja); }
+.aviso.error { background: #450a0a; color: #fecaca; }
+.aviso.exito { background: #14532d; color: #dcfce7; font-size: 20px; font-weight: 700; text-align: center; }
+.aviso .boton { width: 100%; margin-top: 10px; }
+.boton { font-weight: 600; }
+.boton.grande { min-height: 60px; font-size: 18px; }
+.boton.principal { background: var(--verde); color: #052e16; }
+.boton.enviar { background: var(--ambar); color: #1c1917; font-weight: 800; flex: 2; }
+.fila { display: flex; gap: 10px; align-items: center; }
+.fila > .boton { flex: 1; }
+
+/* Entrar */
+.entrar { text-align: center; padding-top: 28px; }
+.entrar h1 { font-size: 24px; margin: 0 0 4px; }
+.puntos { display: flex; justify-content: center; gap: 14px; margin: 22px 0; }
+.puntos span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--tenue); }
+.puntos span.lleno { background: var(--texto); border-color: var(--texto); }
+.teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px auto 16px; max-width: 360px; }
+.tecla { min-height: 68px; font-size: 28px; font-weight: 600; }
+.tecla.secundaria { font-size: 22px; color: var(--tenue); }
+.entrar > .boton { width: 100%; max-width: 360px; }
+
+/* Mesas */
+.mesas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.mesa { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; min-height: 112px; padding: 12px 14px; border: 2px solid var(--borde); }
+.mesa.ocupada { border-color: var(--ambar); background: #3b2a0a; }
+.mesa .nombre { font-size: 20px; font-weight: 700; }
+.mesa .total { display: block; font-size: 19px; font-weight: 700; color: #fcd34d; }
+.mesa .tenue { display: block; }
+.pendiente { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 99px; background: var(--ambar); color: #1c1917; font-size: 13px; font-weight: 700; }
+
+/* Cuenta */
+.lineas { list-style: none; margin: 0; padding: 0; }
+.linea { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--borde); }
+.linea-cab { display: flex; justify-content: space-between; gap: 10px; font-size: 18px; }
+.linea.anulado .linea-cab { text-decoration: line-through; color: var(--tenue); }
+.detalle { color: var(--tenue); font-size: 15px; padding-left: 12px; }
+.nota { color: #fcd34d; font-size: 15px; font-weight: 600; }
+.etiqueta { align-self: flex-start; margin-top: 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); }
+.etiqueta.borrador { color: var(--ambar); }
+.etiqueta.enviado { color: var(--verde); }
+.linea-acciones { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.toque { min-height: 48px; min-width: 52px; font-size: 20px; font-weight: 700; }
+.toque.ancho { font-size: 16px; }
+.toque.peligro { font-size: 16px; color: var(--rojo); margin-left: auto; }
+.cant { min-width: 28px; text-align: center; font-size: 20px; font-weight: 700; }
+.pie { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #0b1222; border-top: 1px solid var(--borde); }
+.pie > * { max-width: 616px; margin: 0 auto; }
+.pie .total { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.pie .total strong { font-size: 24px; }
+
+/* Carta y plato */
+.pantalla { position: fixed; inset: 0; z-index: 5; overflow-y: auto; background: var(--fondo); padding: 0 12px 24px; }
+.pantalla > * { max-width: 616px; margin-left: auto; margin-right: auto; }
+.buscar { display: block; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--borde); background: var(--caja); }
+.seccion { margin: 18px 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--tenue); }
+.plato { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; padding: 10px 14px; min-height: 64px; text-align: left; }
+.plato .precio { white-space: nowrap; font-weight: 700; }
+.listo { display: block; width: 100%; margin-top: 18px; }
+.fondo { position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; background: rgba(0, 0, 0, .6); }
+.hoja { width: 100%; max-width: 640px; max-height: 92vh; margin: 0 auto; overflow-y: auto; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: #111c31; }
+.hoja h2 { margin: 0 0 4px; font-size: 22px; }
+.hoja textarea { display: block; width: 100%; margin: 12px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--borde); background: var(--caja); resize: none; }
+.grupo { margin: 12px 0 0; padding: 0; border: 0; }
+.grupo legend { padding: 0; margin-bottom: 6px; font-weight: 700; }
+.opciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.opcion { flex: 1 1 calc(50% - 8px); min-height: 56px; border: 2px solid var(--borde); }
+.opcion.activa { border-color: var(--verde); background: #14532d; font-weight: 700; }
+.cantidad { margin-top: 14px; }
+.cantidad > span:first-child { flex: 1; }

@@ -6,6 +6,7 @@ use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 mod impresion;
+mod servidor_local;
 
 /// Ruta del archivo de base de datos en el disco del cliente.
 fn ruta_db(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -437,6 +438,12 @@ pub fn run() {
             sql: include_str!("../migrations/0021_comandas.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 22,
+            description: "meseros_celular",
+            sql: include_str!("../migrations/0022_meseros_celular.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
@@ -450,7 +457,10 @@ pub fn run() {
         // PRP-030 f4: el trabajador que imprime las comandas (uno solo, en segundo plano).
         .setup(|app| {
             let ruta = ruta_db(app.handle())?;
-            impresion::iniciar(app.handle(), ruta);
+            impresion::iniciar(app.handle(), ruta.clone());
+            // PRP-030 f5: el servidor de meseros arranca apagado; la caja lo
+            // prende con `meseros_sincronizar` cuando la base ya está migrada.
+            servidor_local::iniciar(app.handle(), ruta);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -464,7 +474,9 @@ pub fn run() {
             listar_respaldos_auto,
             abrir_carpeta_respaldos,
             impresion::probar_impresora,
-            impresion::despertar_impresion
+            impresion::despertar_impresion,
+            servidor_local::meseros_sincronizar,
+            servidor_local::meseros_conexion
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

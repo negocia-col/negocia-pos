@@ -1,7 +1,7 @@
 // PRP-030 · Fase 3: pestaña "Mesas" (la primera del cajero en modo restaurante).
 // Plano en cuadrícula: libre / ocupada, total acumulado y minutos abierta.
 import { useCallback, useEffect, useState } from 'react';
-import { Clock, Settings } from 'lucide-react';
+import { Clock, Settings, Smartphone } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { obtenerPropinaSugerida } from '@/features/negocio/services/business-repo';
 import { formatoCOP } from '@/shared/lib/format';
@@ -10,6 +10,8 @@ import { planoMesas, type MesaEnPlano } from '../services/mesas-repo';
 import { AdministrarMesas } from './administrar-mesas';
 import { CuentaMesa } from './cuenta-mesa';
 import { ComandasDeHoy, IndicadorCola } from './comandas-cocina';
+import { ConectarCelularModal } from './conectar-celular-modal';
+import { useEventoMesas } from '../hooks/use-evento-mesas';
 
 /** Cada cuánto se refrescan totales y minutos del plano. */
 const REFRESCO_MS = 30_000;
@@ -20,6 +22,7 @@ export function MesasView() {
   const [abierta, setAbierta] = useState<{ id: string; nombre: string } | null>(null);
   const [administrar, setAdministrar] = useState(false);
   const [verComandas, setVerComandas] = useState(false);
+  const [conectar, setConectar] = useState(false);
   const [propinaPct, setPropinaPct] = useState(10);
   const [ahora, setAhora] = useState(() => new Date());
 
@@ -34,6 +37,8 @@ export function MesasView() {
     const t = setInterval(recargar, REFRESCO_MS);
     return () => clearInterval(t);
   }, [abierta, recargar]);
+  // PRP-030 f5: un mesero escribió desde el celular → el plano se refresca ya.
+  useEventoMesas(recargar);
 
   if (abierta) return <CuentaMesa mesa={abierta} propinaPct={propinaPct} onVolver={() => setAbierta(null)} />;
   if (!mesas) return <p className="py-10 text-center text-sm text-gray-500">Cargando…</p>;
@@ -51,6 +56,9 @@ export function MesasView() {
         </div>
         <div className="flex items-center gap-2">
           <IndicadorCola onAbrir={() => setVerComandas(true)} />
+          <button onClick={() => setConectar(true)} className="flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700">
+            <Smartphone size={15} /> Meseros: conectar celular
+          </button>
           {esAdmin && (
             <button onClick={() => setAdministrar((v) => !v)} className="flex items-center gap-1.5 rounded-xl bg-gray-800 px-3 py-2 text-sm text-gray-300 hover:bg-gray-700">
               <Settings size={15} /> {administrar ? 'Listo' : 'Administrar mesas'}
@@ -59,6 +67,7 @@ export function MesasView() {
         </div>
       </div>
       {verComandas && <ComandasDeHoy onCerrar={() => setVerComandas(false)} />}
+      {conectar && <ConectarCelularModal esAdmin={esAdmin} onCerrar={() => setConectar(false)} />}
 
       {esAdmin && (administrar || mesas.length === 0) && <AdministrarMesas onCambio={recargar} />}
       {mesas.length === 0 && !esAdmin && (

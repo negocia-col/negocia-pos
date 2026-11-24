@@ -18,6 +18,7 @@ import { SyncIndicator } from '@/features/sync/components/sync-indicator';
 import { SyncRecordatorio } from '@/features/sync/components/sync-recordatorio';
 import { BusinessView } from '@/features/negocio/components/business-view';
 import { CartaHoyView } from '@/features/restaurante/components/carta-hoy-view';
+import { sincronizarMeseros } from '@/features/restaurante/services/meseros-repo';
 import { MesasView } from '@/features/restaurante/components/mesas-view';
 import { useTipoNegocio } from '@/features/negocio/store/tipo-negocio-store';
 import { type EstadoLicencia } from '@/features/licencia/services/license-repo';
@@ -101,6 +102,12 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   useEffect(() => {
     cargarTipo();
   }, [vista, cargarTipo]);
+
+  // PRP-030 f5: el servidor de meseros sigue al tipo de negocio (prende o apaga
+  // según lo guardado) cuando cambia, p. ej. si la web lo pasó a restaurante.
+  useEffect(() => {
+    sincronizarMeseros().catch(() => {});
+  }, [esRestaurante]);
 
   // La sincronización con la nube la lleva el motor automático (App.tsx):
   // sigue corriendo con la pantalla bloqueada. Aquí solo se muestra su estado.

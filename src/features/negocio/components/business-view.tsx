@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PaymentMethodsManager } from './payment-methods-manager';
 import { ImpresoraCocina } from '@/features/impresoras/components/impresora-cocina';
+import { MeserosCelular } from '@/features/restaurante/components/meseros-celular';
 import { obtenerNegocio, guardarNegocio, TIPOS_NEGOCIO_CAJA, type Negocio } from '../services/business-repo';
 import { formatoDesdeLocal } from '../lib/formato-recibo';
 import { useEstadoRecibo } from './recibo-impreso';
@@ -153,6 +154,8 @@ export function BusinessView() {
 
           {/* PRP-030 f4: la comanda sale sola en la impresora de cocina (de red). */}
           {negocio.tipoNegocio === 'restaurant' && <ImpresoraCocina />}
+          {/* PRP-030 f5: los meseros toman pedidos desde el celular (wifi del local). */}
+          {negocio.tipoNegocio === 'restaurant' && <MeserosCelular />}
 
           {vinculada ? (
             <ReciboSoloLectura desdeWeb={formato.origen === 'web'} />
