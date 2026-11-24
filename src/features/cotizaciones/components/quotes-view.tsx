@@ -8,7 +8,7 @@ import {
   type Cotizacion,
   type ItemCotizacion,
 } from '../services/quotes-repo';
-import { listarProductos, type Producto } from '@/features/inventario/services/products-repo';
+import { listarProductos, soloVendibles, type Producto } from '@/features/inventario/services/products-repo';
 import { formatoCOP, fechaHora, numeroCotizacion } from '@/shared/lib/format';
 import { useSerieCaja } from '@/features/sync/hooks/use-serie-caja';
 import { useAuthStore } from '@/features/auth/store/auth-store';
@@ -41,7 +41,7 @@ export function QuotesView() {
 
   async function recargar() {
     setCargando(true);
-    const [ps, cs] = await Promise.all([listarProductos(), listarCotizaciones()]);
+    const [ps, cs] = await Promise.all([listarProductos().then(soloVendibles), listarCotizaciones()]);
     setProductos(ps);
     setCotizaciones(cs);
     setCargando(false);

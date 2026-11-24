@@ -20,12 +20,13 @@ import { BusinessView } from '@/features/negocio/components/business-view';
 import { CartaHoyView } from '@/features/restaurante/components/carta-hoy-view';
 import { sincronizarMeseros } from '@/features/restaurante/services/meseros-repo';
 import { MesasView } from '@/features/restaurante/components/mesas-view';
+import { SalidaCocinaView } from '@/features/restaurante/components/salida-cocina-view';
 import { useTipoNegocio } from '@/features/negocio/store/tipo-negocio-store';
 import { type EstadoLicencia } from '@/features/licencia/services/license-repo';
 import {
   ShoppingCart, History, FileText, CreditCard, Receipt, Wallet, Package,
   AlertTriangle, BarChart3, Activity, Users, Store, HardDrive, RefreshCcw,
-  Moon, Sun, Lock, LogOut, UtensilsCrossed, LayoutGrid, type LucideIcon,
+  Moon, Sun, Lock, LogOut, UtensilsCrossed, LayoutGrid, ChefHat, type LucideIcon,
 } from 'lucide-react';
 import { Logo } from '@/shared/components/logo';
 import { alternarTema, temaGuardado, type Tema } from '@/shared/lib/tema';
@@ -40,6 +41,7 @@ type Vista =
   | 'caja'
   | 'inventario'
   | 'carta'
+  | 'cocina'
   | 'mermas'
   | 'reportes'
   | 'actividad'
@@ -67,6 +69,8 @@ const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean;
   { id: 'inventario',   label: 'Inventario',   icon: Package },
   // PRP-030: qué platos y opciones hay hoy. Solo restaurante y solo el dueño.
   { id: 'carta',        label: 'Carta de hoy', icon: UtensilsCrossed, soloAdmin: true, soloRestaurante: true },
+  // PRP-030 f6: lo que sale de la bodega cada día (admin y vendedor).
+  { id: 'cocina',       label: 'Salida a cocina', icon: ChefHat, soloRestaurante: true },
   { id: 'mermas',       label: 'Mermas',       icon: AlertTriangle },
   { id: 'reportes',     label: 'Reportes',     icon: BarChart3 },
   { id: 'actividad',    label: 'Actividad',    icon: Activity,   soloAdmin: true },
@@ -94,7 +98,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
       yaInicio.current = true;
       setVista((v) => (v === 'ventas' ? 'mesas' : v));
     }
-    if (!esRestaurante && vista === 'mesas') setVista('ventas');
+    if (!esRestaurante && (vista === 'mesas' || vista === 'cocina')) setVista('ventas');
   }, [esRestaurante, vista]);
 
   // PRP-030: el tipo de negocio se relee al cambiar de pestaña (toma lo que se
@@ -186,6 +190,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
         {vista === 'caja' && <CashView />}
         {vista === 'inventario' && <InventoryManager />}
         {vista === 'carta' && esAdmin && esRestaurante && <CartaHoyView />}
+        {vista === 'cocina' && esRestaurante && <SalidaCocinaView />}
         {vista === 'mermas' && <WastageView />}
         {vista === 'reportes' && <ReportsView />}
         {vista === 'actividad' && esAdmin && <ActivityView />}

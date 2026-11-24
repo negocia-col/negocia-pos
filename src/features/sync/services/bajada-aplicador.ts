@@ -201,7 +201,8 @@ function productos(filas: ProductoWeb[]): QueryConstruible[] {
         'categoria_id = excluded.categoria_id, proveedor_id = excluded.proveedor_id, costo = excluded.costo, ' +
         'precio = excluded.precio, stock_min = excluded.stock_min, activo = excluded.activo, ' +
         // Sin maneja_stock en lo que baja (web vieja) se conserva el de la caja.
-        'maneja_stock = coalesce(?, products.maneja_stock), ' +
+        // PRP-030 f6: un insumo de la caja SIEMPRE lleva inventario (la web aún no los conoce).
+        'maneja_stock = CASE WHEN products.es_insumo = 1 THEN 1 ELSE coalesce(?, products.maneja_stock) END, ' +
         'catalogo_at = excluded.catalogo_at, synced = 1 ' +
         GANA_WEB('products'),
       [

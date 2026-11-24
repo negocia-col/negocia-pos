@@ -11,6 +11,16 @@ import { useEsRestaurante } from '@/features/negocio/store/tipo-negocio-store';
 import { OpcionesEditor } from '@/features/restaurante/components/opciones-editor';
 import { gruposDe, guardarOpciones } from '@/features/restaurante/services/opciones-repo';
 import { validarGrupos, type GrupoOpciones } from '@/features/restaurante/lib/opciones';
+import { CamposInsumo, InterruptorInsumo } from './campos-insumo';
+import {
+  aUnidadBase,
+  cantidadParaCampo,
+  costoPorBase,
+  costoPorUnidad,
+  leerCantidad,
+  leerPlata,
+  type Unidad,
+} from '../lib/unidades';
 
 interface ProductFormProps {
   producto: Producto | null;
@@ -18,6 +28,8 @@ interface ProductFormProps {
   proveedores: Proveedor[];
   /** Código prellenado al crear desde un escaneo sin coincidencia. */
   codigoInicial?: string;
+  /** PRP-030 f6: crear ya marcado como insumo (desde la pestaña Insumos). */
+  insumoInicial?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -27,20 +39,26 @@ export function ProductForm({
   categorias,
   proveedores,
   codigoInicial,
+  insumoInicial,
   onClose,
   onSaved,
 }: ProductFormProps) {
   const esNuevo = producto === null;
+  // PRP-030 f6: un insumo muestra stock, mínimo y costo en SU unidad (kg, l…).
+  const [esInsumo, setEsInsumo] = useState(producto?.esInsumo ?? insumoInicial ?? false);
+  const [unidad, setUnidad] = useState<Unidad>(producto?.esInsumo ? producto.unidad : 'kg');
+  const [llego, setLlego] = useState('');
+  const ini = valoresIniciales(producto);
   const [nombre, setNombre] = useState(producto?.nombre ?? '');
   const [codigoBarras, setCodigoBarras] = useState(
     producto?.codigoBarras ?? codigoInicial ?? ''
   );
   const [categoriaId, setCategoriaId] = useState(producto?.categoriaId ?? '');
   const [proveedorId, setProveedorId] = useState(producto?.proveedorId ?? '');
-  const [costo, setCosto] = useState(producto ? String(producto.costo) : '');
+  const [costo, setCosto] = useState(ini.costo);
   const [precio, setPrecio] = useState(producto ? String(producto.precio) : '');
-  const [stock, setStock] = useState(producto ? String(producto.stock) : '');
-  const [stockMin, setStockMin] = useState(producto ? String(producto.stockMin) : '');
+  const [stock, setStock] = useState(ini.stock);
+  const [stockMin, setStockMin] = useState(ini.stockMin);
   // PRP-030: apagado = plato o servicio (se vende sin contar unidades).
   const [manejaStock, setManejaStock] = useState(producto?.manejaStock ?? true);
   const [cats, setCats] = useState(categorias);
@@ -61,11 +79,10 @@ export function ProductForm({
     return Number.isFinite(n) ? n : 0;
   }
 
-  async function guardar() {
-    if (!nombre.trim()) return setError('El nombre es obligatorio');
-    if (num(precio) <= 0) return setError('El precio de venta debe ser mayor a 0');
-    setGuardando(true);
-    const data: DatosProducto = {
+  /** Lo de siempre: precio, costo y stock en unidades. */
+  function datosProducto(): DatosProducto {
+    if (num(precio) <= 0) throw new Error('El precio de venta debe ser mayor a 0');
+    return {
       nombre,
       codigoBarras,
       categoriaId: categoriaId || null,
@@ -76,11 +93,22 @@ export function ProductForm({
       stockMin: num(stockMin),
       manejaStock,
     };
+  }
+
+  async function guardar() {
+    if (!nombre.trim()) return setError('El nombre es obligatorio');
+    setGuardando(true);
     try {
+      const insumo = esInsumo ? datosInsumo({ costo, stock, stockMin, llego, unidad }) : null;
+      const data: DatosProducto = insumo
+        ? { nombre, codigoBarras, categoriaId: categoriaId || null, proveedorId: proveedorId || null, ...insumo.datos }
+        : datosProducto();
       // Las opciones se revisan ANTES de guardar el plato: si están mal, no se guarda nada.
-      const opciones = esRestaurante && grupos ? validarGrupos(grupos) : null;
-      const id = esNuevo ? await crearProducto(data) : producto.id;
-      if (!esNuevo) await editarProducto(producto.id, data);
+      const opciones = esRestaurante && !esInsumo && grupos ? validarGrupos(grupos) : null;
+      // Producto nuevo: lo que llegó entra junto con el stock inicial.
+      const compra = insumo?.compra ?? 0;
+      const id = esNuevo ? await crearProducto({ ...data, stock: data.stock + compra }) : producto.id;
+      if (!esNuevo) await editarProducto(producto.id, data, compra);
       if (opciones) await guardarOpciones(id, opciones);
       onSaved();
     } catch (e) {
@@ -115,6 +143,26 @@ export function ProductForm({
             />
           </Campo>
 
+          {(esRestaurante || esInsumo) && (
+            <InterruptorInsumo esInsumo={esInsumo} onCambio={setEsInsumo} />
+          )}
+
+          {esInsumo ? (
+            <CamposInsumo
+              unidad={unidad}
+              costo={costo}
+              stock={stock}
+              stockMin={stockMin}
+              llego={llego}
+              onUnidad={setUnidad}
+              onCosto={setCosto}
+              onStock={setStock}
+              onStockMin={setStockMin}
+              onLlego={setLlego}
+              inputCls={inputCls}
+            />
+          ) : (
+          <>
           <div className="grid grid-cols-2 gap-3">
             <Campo label="Costo">
               <input
@@ -174,6 +222,8 @@ export function ProductForm({
               </Campo>
             </div>
           )}
+          </>
+          )}
 
           <SelectConAgregar
             label="Categoría"
@@ -199,7 +249,7 @@ export function ProductForm({
             }}
           />
 
-          {esRestaurante &&
+          {esRestaurante && !esInsumo &&
             (grupos ? (
               <OpcionesEditor grupos={grupos} onChange={setGrupos} />
             ) : (
@@ -227,6 +277,42 @@ export function ProductForm({
       </div>
     </div>
   );
+}
+
+/** Valores para los campos: un insumo se muestra en su unidad ("2,5" kg, "$4000" el kg). */
+function valoresIniciales(p: Producto | null): { costo: string; stock: string; stockMin: string } {
+  if (!p) return { costo: '', stock: '', stockMin: '' };
+  if (!p.esInsumo) return { costo: String(p.costo), stock: String(p.stock), stockMin: String(p.stockMin) };
+  return {
+    costo: String(costoPorUnidad(p.costo, p.unidad)),
+    stock: cantidadParaCampo(p.stock, p.unidad),
+    stockMin: cantidadParaCampo(p.stockMin, p.unidad),
+  };
+}
+
+/** Campos del insumo (en su unidad) → datos en unidad base. Lanza error claro si algo no es número. */
+function datosInsumo(c: { costo: string; stock: string; stockMin: string; llego: string; unidad: Unidad }): {
+  datos: Pick<DatosProducto, 'costo' | 'precio' | 'stock' | 'stockMin' | 'esInsumo' | 'unidad' | 'manejaStock'>;
+  compra: number;
+} {
+  const costo = leerPlata(c.costo);
+  const [stock, minimo, llego] = [c.stock, c.stockMin, c.llego].map(leerCantidad);
+  if (costo === null) throw new Error('El costo no es un número válido.');
+  if (stock === null || minimo === null || llego === null) {
+    throw new Error('Las cantidades van en números, p. ej. 2,5.');
+  }
+  return {
+    datos: {
+      costo: costoPorBase(costo, c.unidad),
+      precio: 0,
+      stock: aUnidadBase(stock, c.unidad),
+      stockMin: aUnidadBase(minimo, c.unidad),
+      esInsumo: true,
+      unidad: c.unidad,
+      manejaStock: true,
+    },
+    compra: aUnidadBase(llego, c.unidad),
+  };
 }
 
 const inputCls =

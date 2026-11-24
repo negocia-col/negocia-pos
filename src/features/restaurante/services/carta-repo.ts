@@ -16,11 +16,15 @@ export interface PlatoCarta {
   grupos: GrupoOpciones[];
 }
 
-/** Los productos que se venden (activos), con sus opciones, por categoría y nombre. */
+/** Los productos que se venden (activos, sin insumos), con sus opciones, por categoría y nombre. */
 export async function listarCarta(): Promise<PlatoCarta[]> {
   const db = getDb();
   const [filas, cats, grupos] = await Promise.all([
-    db.select().from(products).where(eq(products.activo, true)).orderBy(asc(products.nombre)),
+    db
+      .select()
+      .from(products)
+      .where(and(eq(products.activo, true), eq(products.esInsumo, false)))
+      .orderBy(asc(products.nombre)),
     db.select().from(categories),
     gruposPorProducto(),
   ]);

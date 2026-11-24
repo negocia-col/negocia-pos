@@ -3,6 +3,7 @@ import { getDb, ejecutarTransaccion } from '@/db';
 import { products, categories, suppliers } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { exigirEntero, movimiento, movimientoHacia } from './movimientos';
+import { esUnidad, type Unidad } from '../lib/unidades';
 
 export interface Producto {
   id: string;
@@ -25,6 +26,10 @@ export interface Producto {
   textoDelDia: string | null;
   /** true cuando el stock cayó al mínimo o por debajo (alerta de reposición). */
   bajoStock: boolean;
+  /** PRP-030 f6: insumo de cocina. No se vende; stock y costo en unidad base. */
+  esInsumo: boolean;
+  /** PRP-030 f6: unidad del insumo ('und' en todo lo demás). */
+  unidad: Unidad;
 }
 
 export interface DatosProducto {
@@ -38,6 +43,20 @@ export interface DatosProducto {
   stockMin: number;
   /** PRP-030: lleva inventario. Por defecto sí (lo de siempre). */
   manejaStock?: boolean;
+  /**
+   * PRP-030 f6: insumo (no se vende). Stock, mínimo y costo llegan YA en unidad
+   * base (gramos/ml/und): la pantalla convierte con lib/unidades.
+   */
+  esInsumo?: boolean;
+  unidad?: Unidad;
+}
+
+/** Tope de la web por movimiento y por stock (1.000.000): 1.000 kg o 1.000 l. */
+export const TOPE_STOCK_INSUMO = 1_000_000;
+
+/** Lo que se puede vender: todo menos los insumos de cocina. */
+export function soloVendibles<T extends { esInsumo: boolean }>(productos: T[]): T[] {
+  return productos.filter((p) => !p.esInsumo);
 }
 
 type ProductRow = typeof products.$inferSelect;
@@ -85,6 +104,8 @@ function toProducto(
     disponibleHoy: row.disponibleHoy,
     textoDelDia: row.textoDelDia,
     bajoStock: esBajoStock(row.stock, row.stockMin, row.manejaStock),
+    esInsumo: row.esInsumo,
+    unidad: esUnidad(row.unidad) ? row.unidad : 'und',
   };
 }
 
@@ -126,19 +147,30 @@ function normalizar(data: DatosProducto) {
     if (!permitirCero && v <= 0) throw new Error(`${etiqueta} debe ser mayor a cero.`);
     return v;
   };
-  const manejaStock = data.manejaStock ?? true;
+  const esInsumo = data.esInsumo ?? false;
+  // Un insumo siempre lleva inventario; lo demás, lo que diga el producto.
+  const manejaStock = esInsumo || (data.manejaStock ?? true);
+  // La web guarda el stock en unidades enteras: la caja también.
+  // Un plato no lleva inventario: su stock no se toca (se ignora lo que venga).
+  const stock = manejaStock ? exigirEntero(num(data.stock, 'El stock', true), 'El stock') : 0;
+  if (esInsumo && stock > TOPE_STOCK_INSUMO) {
+    throw new Error('El stock de un insumo no puede pasar de 1.000 kg (o 1.000 l, o 1.000.000 und).');
+  }
   return {
     nombre,
     manejaStock,
+    esInsumo,
+    // Solo el insumo tiene unidad: lo demás se cuenta por unidades.
+    unidad: esInsumo && data.unidad && esUnidad(data.unidad) ? data.unidad : ('und' as Unidad),
     codigoBarras: data.codigoBarras?.trim() || null,
     categoriaId: data.categoriaId || null,
     proveedorId: data.proveedorId || null,
     costo: num(data.costo, 'El costo', true),
-    precio: num(data.precio, 'El precio', false),
-    // La web guarda el stock en unidades enteras: la caja también.
-    // Un plato no lleva inventario: su stock no se toca (se ignora lo que venga).
-    stock: manejaStock ? exigirEntero(num(data.stock, 'El stock', true), 'El stock') : 0,
-    stockMin: num(data.stockMin, 'El stock mínimo', true),
+    // Un insumo no se vende: no tiene precio de venta.
+    precio: esInsumo ? 0 : num(data.precio, 'El precio', false),
+    stock,
+    // El mínimo de un insumo también va en unidad base, entero (la web lo guarda entero).
+    stockMin: esInsumo ? Math.round(num(data.stockMin, 'El stock mínimo', true)) : num(data.stockMin, 'El stock mínimo', true),
   };
 }
 
@@ -174,9 +206,20 @@ export async function crearProducto(data: DatosProducto): Promise<string> {
   return id;
 }
 
-export async function editarProducto(id: string, data: DatosProducto): Promise<void> {
+/**
+ * `compra` (PRP-030 f6, insumos): lo que llegó ahora, en unidad base. Se SUMA
+ * al stock en la misma transacción (relativo, no "llevar a N") y sube como
+ * movimiento 'entrada' con referencia 'compra'.
+ */
+export async function editarProducto(id: string, data: DatosProducto, compra = 0): Promise<void> {
   const db = getDb();
   const datos = normalizar(data);
+  exigirEntero(compra, 'La compra');
+  if (compra < 0) throw new Error('La compra no puede ser negativa.');
+  if (compra > 0 && !datos.manejaStock) throw new Error('Este producto no lleva inventario.');
+  if (datos.esInsumo && datos.stock + compra > TOPE_STOCK_INSUMO) {
+    throw new Error('El stock de un insumo no puede pasar de 1.000 kg (o 1.000 l, o 1.000.000 und).');
+  }
   await validarCodigoBarrasUnico(datos.codigoBarras, id);
   // Una sola transacción: primero el movimiento (su delta lo calcula SQLite con
   // el stock de ese instante), después el producto. El producto solo queda
@@ -190,7 +233,9 @@ export async function editarProducto(id: string, data: DatosProducto): Promise<v
     AND ${products.costo} IS ${datos.costo}
     AND ${products.precio} IS ${datos.precio}
     AND ${products.stockMin} IS ${datos.stockMin}
-    AND ${products.manejaStock} IS ${datos.manejaStock ? 1 : 0})`;
+    AND ${products.manejaStock} IS ${datos.manejaStock ? 1 : 0}
+    AND ${products.esInsumo} IS ${datos.esInsumo ? 1 : 0}
+    AND ${products.unidad} IS ${datos.unidad})`;
   // PRP-030: con el inventario apagado el stock se deja como está (sin ajuste
   // que suba a la nube); solo se guarda el resto del producto.
   const { stock, ...resto } = datos;
@@ -205,6 +250,12 @@ export async function editarProducto(id: string, data: DatosProducto): Promise<v
         catalogoAt: sql`CASE WHEN ${mismoCatalogo} THEN ${products.catalogoAt} ELSE ${Date.now()} END`,
       })
       .where(eq(products.id, id)),
+    ...(compra > 0
+      ? [
+          movimiento(id, compra, 'entrada', 'compra'),
+          db.update(products).set({ stock: sql`${products.stock} + ${compra}` }).where(eq(products.id, id)),
+        ]
+      : []),
   ]);
 }
 

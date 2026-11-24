@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   listarProductos,
   buscarPorCodigoBarras,
+  soloVendibles,
   type Producto,
 } from '@/features/inventario/services/products-repo';
 import { listarClientes, type Cliente } from '@/features/clientes/services/customers-repo';
@@ -76,7 +77,8 @@ export function SalesView() {
   }
 
   async function recargarProductos() {
-    setProductos(await listarProductos());
+    // PRP-030 f6: los insumos de cocina no se venden (ni al buscar ni por voz).
+    setProductos(soloVendibles(await listarProductos()));
   }
   async function recargarClientes() {
     setClientes(await listarClientes());
@@ -186,6 +188,8 @@ export function SalesView() {
     const encontrado = await buscarPorCodigoBarras(codigo);
     if (!encontrado) {
       setAviso(`No hay ningún producto con el código ${codigo}.`);
+    } else if (encontrado.esInsumo) {
+      setAviso(`"${encontrado.nombre}" es un insumo de cocina: no se vende.`);
     } else if (esRestaurante && !encontrado.disponibleHoy) {
       setAviso(`Hoy no hay "${encontrado.nombre}" (está apagado en la Carta de hoy).`);
     } else {

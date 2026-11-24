@@ -71,6 +71,13 @@ export const products = sqliteTable('products', {
   disponibleHoy: integer('disponible_hoy', { mode: 'boolean' }).notNull().default(true),
   /** PRP-030 (0019): "Sopa de hoy: ajiaco". Solo caja. */
   textoDelDia: text('texto_del_dia'),
+  /** PRP-030 (0023): insumo de cocina (arroz, pollo…). No se vende; maneja stock. */
+  esInsumo: integer('es_insumo', { mode: 'boolean' }).notNull().default(false),
+  /**
+   * PRP-030 (0023): unidad en que se muestra el insumo. El stock se guarda ENTERO
+   * en la unidad base (kg→g, l→ml) y el costo por unidad base.
+   */
+  unidad: text('unidad', { enum: ['kg', 'g', 'l', 'ml', 'und'] }).notNull().default('und'),
 });
 
 /** PRP-030 (0019): grupo de opciones de un plato ("Proteína"). Solo caja, no se sincroniza. */
@@ -438,4 +445,21 @@ export const comandas = sqliteTable('comandas', {
   copiaDe: text('copia_de'),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   impresaAt: integer('impresa_at', { mode: 'timestamp_ms' }),
+});
+
+/**
+ * PRP-030 (0023): una línea de "Salida a cocina" (insumo que salió de la bodega).
+ * Cantidad en unidad base y costo por unidad base del momento. Solo caja: a la
+ * web sube el movimiento de stock, no esta tabla.
+ */
+export const salidasCocina = sqliteTable('salidas_cocina', {
+  id: text('id').primaryKey(),
+  productId: text('product_id').notNull().references(() => products.id),
+  cantidad: integer('cantidad').notNull(),
+  costoUnit: real('costo_unit').notNull(),
+  fecha: integer('fecha', { mode: 'timestamp' }).notNull(),
+  usuarioId: text('usuario_id').references(() => users.id),
+  anulada: integer('anulada', { mode: 'boolean' }).notNull().default(false),
+  anuladaPor: text('anulada_por').references(() => users.id),
+  anuladaAt: integer('anulada_at', { mode: 'timestamp_ms' }),
 });

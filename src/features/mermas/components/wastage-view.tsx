@@ -6,7 +6,7 @@ import {
   MOTIVOS_MERMA,
   type Merma,
 } from '../services/wastage-repo';
-import { listarProductos, type Producto } from '@/features/inventario/services/products-repo';
+import { listarProductos, soloVendibles, type Producto } from '@/features/inventario/services/products-repo';
 import { fechaHora } from '@/shared/lib/format';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 
@@ -24,7 +24,8 @@ export function WastageView() {
 
   async function recargar() {
     setCargando(true);
-    const [ps, ms] = await Promise.all([listarProductos(), listarMermas()]);
+    // PRP-030 f6: un insumo (en gramos/ml) sale por "Salida a cocina", no por merma.
+    const [ps, ms] = await Promise.all([listarProductos().then(soloVendibles), listarMermas()]);
     setProductos(ps);
     setMermas(ms);
     setCargando(false);

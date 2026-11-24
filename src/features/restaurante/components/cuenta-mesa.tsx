@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRightLeft, FileText, Send } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/store/auth-store';
-import { listarProductos, type Producto } from '@/features/inventario/services/products-repo';
+import { listarProductos, soloVendibles, type Producto } from '@/features/inventario/services/products-repo';
 import { ProductoCard } from '@/features/ventas/components/cart-items';
 import { ReceiptModal } from '@/features/ventas/components/receipt-modal';
 import type { VentaRegistrada } from '@/features/ventas/services/sales-repo';
@@ -35,7 +35,8 @@ function useCarta(filtro: string) {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [grupos, setGrupos] = useState<Map<string, GrupoOpciones[]>>(new Map());
   useEffect(() => {
-    listarProductos().then((ps) => setProductos(ps.filter((p) => p.disponibleHoy)));
+    // PRP-030 f6: sin insumos de cocina.
+    listarProductos().then((ps) => setProductos(soloVendibles(ps).filter((p) => p.disponibleHoy)));
     gruposPorProducto().then(setGrupos);
   }, []);
   const visibles = useMemo(() => {
