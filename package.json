@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && npm run build:mesero",
+    "build:mesero": "vite build --config mesero/vite.config.ts",
     "preview": "vite preview",
     "tauri": "tauri",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p mesero",
     "test": "vitest run"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "@tauri-apps/plugin-sql": "^2",
     "drizzle-orm": "^0.36.0",
     "lucide-react": "0.577.0",
+    "preact": "^10.29.8",
     "react": "^18",
     "react-dom": "^18",
     "tweetnacl": "^1.0.3",

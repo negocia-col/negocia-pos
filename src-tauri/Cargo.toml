@@ -23,10 +23,33 @@ tauri-plugin-http = "2.5.9"
 # Fecha local para el nombre del respaldo automático diario.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # PRP-030 f4: impresión de comandas por red (TCP) y el trabajador de la cola.
-tokio = { version = "1", features = ["net", "time", "sync", "io-util", "macros"] }
+tokio = { version = "1", features = ["net", "time", "sync", "io-util", "macros", "rt"] }
+# PRP-030 f5: servidor de meseros en la red del local (página + API JSON).
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+# Página del mesero embebida en el binario (sin archivos sueltos).
+rust-embed = "8"
+# PIN del mesero: el mismo PBKDF2-SHA256 que src/features/auth/lib/pin.ts.
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha2 = "0.10"
+# Token de sesión y ids aleatorios.
+getrandom = "0.2"
+# Tildes en forma NFC, igual que String.normalize('NFC') de la comanda.
+unicode-normalization = "0.1"
+# IP privada de la caja para el QR, y el QR mismo (sin internet).
+local-ip-address = "0.6"
+qrcode = { version = "0.14", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }
+
+# El PIN (PBKDF2, 120.000 vueltas) en las pruebas sin optimizar tardaría segundos.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.hmac]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

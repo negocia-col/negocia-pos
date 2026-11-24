@@ -17,6 +17,8 @@ export const business = sqliteTable('business', {
   tipoNegocio: text('tipo_negocio').notNull().default('store'),
   /** PRP-030 (0020): propina voluntaria sugerida en %. 0 = apagada. */
   propinaSugeridaPct: real('propina_sugerida_pct').notNull().default(10),
+  /** PRP-030 (0022): meseros en el celular (servidor en la red del local). Apagado por defecto. */
+  meserosCelular: integer('meseros_celular', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const users = sqliteTable('users', {

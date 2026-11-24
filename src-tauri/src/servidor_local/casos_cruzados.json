@@ -1,0 +1,1082 @@
+{
+ "_nota": "PRP-030 f5: casos que deben dar IDÉNTICO en TS (caja) y en Rust (servidor de meseros). Los 'esperado' los genera TS; las dos pruebas los comparan.",
+ "pin": {
+  "pin": "2580",
+  "otro": "2581",
+  "hash": "pbkdf2$120000$59013669bdecfd947c51b38954c7c0dc$061817a4e10ad24533ff6cf39c6a2a395c02ed84a8c989a08c7455f795f3d320"
+ },
+ "lineas": [
+  {
+   "caso": "Almuerzo + Res +2000",
+   "plato": {
+    "precio": 14000,
+    "textoDelDia": "Sopa de hoy: ajiaco"
+   },
+   "grupos": [
+    {
+     "id": "g-sopa",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-ajiaco",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-sin",
+       "nombre": "Sin sopa",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-princ",
+     "nombre": "Principio",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-frijol",
+       "nombre": "Fríjol",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-lenteja",
+       "nombre": "Lenteja",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-prot",
+     "nombre": "Proteína",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-pollo",
+       "nombre": "Pollo",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-res",
+       "nombre": "Res",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-cerdo",
+       "nombre": "Cerdo",
+       "precioExtra": 2000,
+       "disponibleHoy": false
+      }
+     ]
+    },
+    {
+     "id": "g-beb",
+     "nombre": "Bebida",
+     "obligatorio": false,
+     "maxEscoger": 2,
+     "opciones": [
+      {
+       "id": "o-mora",
+       "nombre": "Jugo de mora",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-limo",
+       "nombre": "Limonada de coco",
+       "precioExtra": 1500,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-sopa": [
+     "o-ajiaco"
+    ],
+    "g-princ": [
+     "o-frijol"
+    ],
+    "g-prot": [
+     "o-res"
+    ]
+   },
+   "esperado": {
+    "precioUnit": 16000,
+    "detalle": "Sopa de hoy: ajiaco · Ajiaco · Fríjol · Res (+$ 2.000)"
+   }
+  },
+  {
+   "caso": "tocado en otro orden",
+   "plato": {
+    "precio": 14000,
+    "textoDelDia": null
+   },
+   "grupos": [
+    {
+     "id": "g-sopa",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-ajiaco",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-sin",
+       "nombre": "Sin sopa",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-princ",
+     "nombre": "Principio",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-frijol",
+       "nombre": "Fríjol",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-lenteja",
+       "nombre": "Lenteja",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-prot",
+     "nombre": "Proteína",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-pollo",
+       "nombre": "Pollo",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-res",
+       "nombre": "Res",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-cerdo",
+       "nombre": "Cerdo",
+       "precioExtra": 2000,
+       "disponibleHoy": false
+      }
+     ]
+    },
+    {
+     "id": "g-beb",
+     "nombre": "Bebida",
+     "obligatorio": false,
+     "maxEscoger": 2,
+     "opciones": [
+      {
+       "id": "o-mora",
+       "nombre": "Jugo de mora",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-limo",
+       "nombre": "Limonada de coco",
+       "precioExtra": 1500,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-prot": [
+     "o-res"
+    ],
+    "g-beb": [
+     "o-limo",
+     "o-mora"
+    ],
+    "g-princ": [
+     "o-lenteja"
+    ],
+    "g-sopa": [
+     "o-sin"
+    ]
+   },
+   "esperado": {
+    "precioUnit": 17500,
+    "detalle": "Sin sopa · Lenteja · Res (+$ 2.000) · Jugo de mora · Limonada de coco (+$ 1.500)"
+   }
+  },
+  {
+   "caso": "hoy no hay cerdo",
+   "plato": {
+    "precio": 14000
+   },
+   "grupos": [
+    {
+     "id": "g-sopa",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-ajiaco",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-sin",
+       "nombre": "Sin sopa",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-princ",
+     "nombre": "Principio",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-frijol",
+       "nombre": "Fríjol",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-lenteja",
+       "nombre": "Lenteja",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-prot",
+     "nombre": "Proteína",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-pollo",
+       "nombre": "Pollo",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-res",
+       "nombre": "Res",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-cerdo",
+       "nombre": "Cerdo",
+       "precioExtra": 2000,
+       "disponibleHoy": false
+      }
+     ]
+    },
+    {
+     "id": "g-beb",
+     "nombre": "Bebida",
+     "obligatorio": false,
+     "maxEscoger": 2,
+     "opciones": [
+      {
+       "id": "o-mora",
+       "nombre": "Jugo de mora",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-limo",
+       "nombre": "Limonada de coco",
+       "precioExtra": 1500,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-sopa": [
+     "o-ajiaco"
+    ],
+    "g-princ": [
+     "o-frijol"
+    ],
+    "g-prot": [
+     "o-cerdo"
+    ]
+   },
+   "esperado": {
+    "error": "Hoy no hay \"Cerdo\"."
+   }
+  },
+  {
+   "caso": "falta obligatorio",
+   "plato": {
+    "precio": 14000
+   },
+   "grupos": [
+    {
+     "id": "g-sopa",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-ajiaco",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-sin",
+       "nombre": "Sin sopa",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-princ",
+     "nombre": "Principio",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-frijol",
+       "nombre": "Fríjol",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-lenteja",
+       "nombre": "Lenteja",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-prot",
+     "nombre": "Proteína",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-pollo",
+       "nombre": "Pollo",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-res",
+       "nombre": "Res",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-cerdo",
+       "nombre": "Cerdo",
+       "precioExtra": 2000,
+       "disponibleHoy": false
+      }
+     ]
+    },
+    {
+     "id": "g-beb",
+     "nombre": "Bebida",
+     "obligatorio": false,
+     "maxEscoger": 2,
+     "opciones": [
+      {
+       "id": "o-mora",
+       "nombre": "Jugo de mora",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-limo",
+       "nombre": "Limonada de coco",
+       "precioExtra": 1500,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-sopa": [
+     "o-ajiaco"
+    ],
+    "g-princ": [
+     "o-frijol"
+    ]
+   },
+   "esperado": {
+    "error": "Falta escoger \"Proteína\"."
+   }
+  },
+  {
+   "caso": "pasa del tope",
+   "plato": {
+    "precio": 14000
+   },
+   "grupos": [
+    {
+     "id": "g-sopa",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-ajiaco",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-sin",
+       "nombre": "Sin sopa",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-princ",
+     "nombre": "Principio",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-frijol",
+       "nombre": "Fríjol",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-lenteja",
+       "nombre": "Lenteja",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-prot",
+     "nombre": "Proteína",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-pollo",
+       "nombre": "Pollo",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-res",
+       "nombre": "Res",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-cerdo",
+       "nombre": "Cerdo",
+       "precioExtra": 2000,
+       "disponibleHoy": false
+      }
+     ]
+    },
+    {
+     "id": "g-beb",
+     "nombre": "Bebida",
+     "obligatorio": false,
+     "maxEscoger": 2,
+     "opciones": [
+      {
+       "id": "o-mora",
+       "nombre": "Jugo de mora",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-limo",
+       "nombre": "Limonada de coco",
+       "precioExtra": 1500,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-sopa": [
+     "o-ajiaco"
+    ],
+    "g-princ": [
+     "o-frijol"
+    ],
+    "g-prot": [
+     "o-res",
+     "o-pollo"
+    ]
+   },
+   "esperado": {
+    "error": "En \"Proteína\" se escogen máximo 1."
+   }
+  },
+  {
+   "caso": "opción repetida",
+   "plato": {
+    "precio": 14000
+   },
+   "grupos": [
+    {
+     "id": "g-sopa",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-ajiaco",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-sin",
+       "nombre": "Sin sopa",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-princ",
+     "nombre": "Principio",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-frijol",
+       "nombre": "Fríjol",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-lenteja",
+       "nombre": "Lenteja",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-prot",
+     "nombre": "Proteína",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-pollo",
+       "nombre": "Pollo",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-res",
+       "nombre": "Res",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-cerdo",
+       "nombre": "Cerdo",
+       "precioExtra": 2000,
+       "disponibleHoy": false
+      }
+     ]
+    },
+    {
+     "id": "g-beb",
+     "nombre": "Bebida",
+     "obligatorio": false,
+     "maxEscoger": 2,
+     "opciones": [
+      {
+       "id": "o-mora",
+       "nombre": "Jugo de mora",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-limo",
+       "nombre": "Limonada de coco",
+       "precioExtra": 1500,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-sopa": [
+     "o-ajiaco"
+    ],
+    "g-princ": [
+     "o-frijol"
+    ],
+    "g-prot": [
+     "o-res"
+    ],
+    "g-beb": [
+     "o-mora",
+     "o-mora"
+    ]
+   },
+   "esperado": {
+    "error": "En \"Bebida\" se repitió una opción."
+   }
+  },
+  {
+   "caso": "opción de otro grupo",
+   "plato": {
+    "precio": 14000
+   },
+   "grupos": [
+    {
+     "id": "g-sopa",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-ajiaco",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-sin",
+       "nombre": "Sin sopa",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-princ",
+     "nombre": "Principio",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-frijol",
+       "nombre": "Fríjol",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-lenteja",
+       "nombre": "Lenteja",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-prot",
+     "nombre": "Proteína",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-pollo",
+       "nombre": "Pollo",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-res",
+       "nombre": "Res",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-cerdo",
+       "nombre": "Cerdo",
+       "precioExtra": 2000,
+       "disponibleHoy": false
+      }
+     ]
+    },
+    {
+     "id": "g-beb",
+     "nombre": "Bebida",
+     "obligatorio": false,
+     "maxEscoger": 2,
+     "opciones": [
+      {
+       "id": "o-mora",
+       "nombre": "Jugo de mora",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-limo",
+       "nombre": "Limonada de coco",
+       "precioExtra": 1500,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-sopa": [
+     "o-res"
+    ],
+    "g-princ": [
+     "o-frijol"
+    ],
+    "g-prot": [
+     "o-res"
+    ]
+   },
+   "esperado": {
+    "error": "Esa opción no es de \"Sopa\"."
+   }
+  },
+  {
+   "caso": "opción de otro plato",
+   "plato": {
+    "precio": 14000
+   },
+   "grupos": [
+    {
+     "id": "g-sopa",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-ajiaco",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-sin",
+       "nombre": "Sin sopa",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-princ",
+     "nombre": "Principio",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-frijol",
+       "nombre": "Fríjol",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-lenteja",
+       "nombre": "Lenteja",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      }
+     ]
+    },
+    {
+     "id": "g-prot",
+     "nombre": "Proteína",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "o-pollo",
+       "nombre": "Pollo",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-res",
+       "nombre": "Res",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-cerdo",
+       "nombre": "Cerdo",
+       "precioExtra": 2000,
+       "disponibleHoy": false
+      }
+     ]
+    },
+    {
+     "id": "g-beb",
+     "nombre": "Bebida",
+     "obligatorio": false,
+     "maxEscoger": 2,
+     "opciones": [
+      {
+       "id": "o-mora",
+       "nombre": "Jugo de mora",
+       "precioExtra": 0,
+       "disponibleHoy": true
+      },
+      {
+       "id": "o-limo",
+       "nombre": "Limonada de coco",
+       "precioExtra": 1500,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-sopa": [
+     "o-ajiaco"
+    ],
+    "g-princ": [
+     "o-frijol"
+    ],
+    "g-prot": [
+     "o-res"
+    ],
+    "g-otro": [
+     "o-x"
+    ]
+   },
+   "esperado": {
+    "error": "Se escogió una opción de otro plato."
+   }
+  },
+  {
+   "caso": "obligatorio sin nada hoy",
+   "plato": {
+    "precio": 9000
+   },
+   "grupos": [
+    {
+     "id": "g-s",
+     "nombre": "Sopa",
+     "obligatorio": true,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "s1",
+       "nombre": "Ajiaco",
+       "precioExtra": 0,
+       "disponibleHoy": false
+      }
+     ]
+    }
+   ],
+   "sel": {},
+   "esperado": {
+    "error": "Hoy no hay opciones de \"Sopa\"."
+   }
+  },
+  {
+   "caso": "sin opciones, texto con espacios",
+   "plato": {
+    "precio": 3500,
+    "textoDelDia": "  Hoy: mora  "
+   },
+   "grupos": [],
+   "sel": {},
+   "esperado": {
+    "precioUnit": 3500,
+    "detalle": "Hoy: mora"
+   }
+  },
+  {
+   "caso": "sin opciones ni texto",
+   "plato": {
+    "precio": 3500,
+    "textoDelDia": "   "
+   },
+   "grupos": [],
+   "sel": {},
+   "esperado": {
+    "precioUnit": 3500,
+    "detalle": null
+   }
+  },
+  {
+   "caso": "extra de un millón",
+   "plato": {
+    "precio": 1000,
+    "textoDelDia": null
+   },
+   "grupos": [
+    {
+     "id": "g-v",
+     "nombre": "Vino",
+     "obligatorio": false,
+     "maxEscoger": 1,
+     "opciones": [
+      {
+       "id": "v1",
+       "nombre": "Reserva",
+       "precioExtra": 1250000,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-v": [
+     "v1"
+    ]
+   },
+   "esperado": {
+    "precioUnit": 1251000,
+    "detalle": "Reserva (+$ 1.250.000)"
+   }
+  },
+  {
+   "caso": "detalle que pasa de 300",
+   "plato": {
+    "precio": 5000,
+    "textoDelDia": "Especial"
+   },
+   "grupos": [
+    {
+     "id": "g-x",
+     "nombre": "Adiciones",
+     "obligatorio": false,
+     "maxEscoger": 6,
+     "opciones": [
+      {
+       "id": "x1",
+       "nombre": "Ñame con ají de la casa y suero costeño número 1 áááááá",
+       "precioExtra": 1000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "x2",
+       "nombre": "Ñame con ají de la casa y suero costeño número 2 áááááá",
+       "precioExtra": 2000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "x3",
+       "nombre": "Ñame con ají de la casa y suero costeño número 3 áááááá",
+       "precioExtra": 3000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "x4",
+       "nombre": "Ñame con ají de la casa y suero costeño número 4 áááááá",
+       "precioExtra": 4000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "x5",
+       "nombre": "Ñame con ají de la casa y suero costeño número 5 áááááá",
+       "precioExtra": 5000,
+       "disponibleHoy": true
+      },
+      {
+       "id": "x6",
+       "nombre": "Ñame con ají de la casa y suero costeño número 6 áááááá",
+       "precioExtra": 6000,
+       "disponibleHoy": true
+      }
+     ]
+    }
+   ],
+   "sel": {
+    "g-x": [
+     "x1",
+     "x2",
+     "x3",
+     "x4",
+     "x5",
+     "x6"
+    ]
+   },
+   "esperado": {
+    "precioUnit": 26000,
+    "detalle": "Especial · Ñame con ají de la casa y suero costeño número 1 áááááá (+$ 1.000) · Ñame con ají de la casa y suero costeño número 2 áááááá (+$ 2.000) · Ñame con ají de la casa y suero costeño número 3 áááááá (+$ 3.000) · Ñame con ají de la casa y suero costeño número 4 áááááá (+$ 4.000) · Ñame con ají "
+   }
+  }
+ ],
+ "comandas": [
+  {
+   "caso": "nueva con opciones y nota",
+   "datos": {
+    "tipo": "nueva",
+    "mesa": "Mesa 4",
+    "mesero": "Juan",
+    "fechaMs": 1795974060000,
+    "platos": [
+     {
+      "cantidad": 2,
+      "nombre": "Almuerzo del día",
+      "detalle": "Sopa de hoy: ajiaco · Ajiaco · Fríjol · Res (+$ 2.000)",
+      "nota": "sin cebolla,  término ½"
+     },
+     {
+      "cantidad": 1,
+      "nombre": "Limonada",
+      "detalle": null,
+      "nota": null
+     }
+    ]
+   },
+   "esperado": "## MESA 4\nMesero: Juan\nHora: 12:41 · 29/11\n--\n## 2 x Almuerzo del día\n  Sopa de hoy: ajiaco\n  Ajiaco\n  Fríjol\n  Res\n!! NOTA: sin cebolla, término ½\n--\n## 1 x Limonada\n--"
+  },
+  {
+   "caso": "adición sin mesero, mesa con minúsculas",
+   "datos": {
+    "tipo": "adicion",
+    "mesa": "  barra   ñ1 ",
+    "mesero": null,
+    "fechaMs": 1795950000000,
+    "platos": [
+     {
+      "cantidad": 1,
+      "nombre": "Café tinto",
+      "detalle": "Con leche (+$ 500)",
+      "nota": "   "
+     }
+    ]
+   },
+   "esperado": "## ADICIÓN BARRA Ñ1\nMesero: —\nHora: 06:00 · 29/11\n--\n## 1 x Café tinto\n  Con leche\n--"
+  }
+ ]
+}

@@ -19,6 +19,7 @@ import { AnularPlatoModal } from './anular-plato-modal';
 import { PreCuentaModal } from './pre-cuenta-modal';
 import { CobrarMesaModal } from './cobrar-mesa-modal';
 import { MoverMesaModal } from './mover-mesa-modal';
+import { useEventoMesas } from '../hooks/use-evento-mesas';
 
 interface Props {
   mesa: { id: string; nombre: string };
@@ -58,6 +59,8 @@ export function CuentaMesa({ mesa, propinaPct, onVolver }: Props) {
   useEffect(() => {
     recargar();
   }, [recargar]);
+  // PRP-030 f5: lo que agrega un mesero desde el celular aparece al instante.
+  useEventoMesas(recargar);
 
   /**
    * Corre una acción, muestra su error en palabras y relee la cuenta. Van en

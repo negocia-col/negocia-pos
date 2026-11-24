@@ -9,6 +9,7 @@ import { obtenerEstadoLicencia, type EstadoLicencia } from '@/features/licencia/
 import { respaldoAutomatico } from '@/features/respaldo/services/auto-backup';
 import { MainShell } from '@/shared/components/main-shell';
 import { motorSync } from '@/features/sync/services/motor-caja';
+import { sincronizarMeseros } from '@/features/restaurante/services/meseros-repo';
 
 export default function App() {
   const [dbLista, setDbLista] = useState(false);
@@ -42,6 +43,13 @@ export default function App() {
     motorSync.iniciar();
     return () => motorSync.detener();
   }, [puedeSincronizar]);
+
+  // PRP-030 f5: con la base lista, el servidor de meseros arranca si el negocio
+  // es restaurante y "Meseros en celular" está prendido (aunque nadie haya
+  // entrado aún a la caja: el mesero entra con su propio PIN).
+  useEffect(() => {
+    if (dbLista && licencia?.tipo !== 'vencida') sincronizarMeseros().catch(() => {});
+  }, [dbLista, licencia?.tipo]);
 
   const refrescarLicencia = useCallback(() => {
     obtenerEstadoLicencia().then(setLicencia);
