@@ -64,7 +64,7 @@ import { registrarVenta } from '@/features/ventas/services/sales-repo';
 import { generarReporte } from '@/features/reportes/services/reports-repo';
 import { recolectarMovimientos } from '@/features/sync/services/sync-movimientos';
 import { recolectarPendientes } from '@/features/sync/services/sync-collector';
-import { aplicarPagina, type PaginaBajada } from '@/features/sync/services/bajada-aplicador';
+import { aplicarPagina, type PaginaBajada, type ProductoWeb } from '@/features/sync/services/bajada-aplicador';
 import { aUnidadBase, costoPorBase } from '@/features/inventario/lib/unidades';
 import { listarCarta } from './services/carta-repo';
 import { crearMesa, listarMesas } from './services/mesas-repo';
@@ -253,6 +253,65 @@ describe('sincronización con la web (sin cambiar la web)', () => {
     await aplicarPagina(pagina);
     expect((await prod(pollo)).manejaStock).toBe(true);
     expect((await prod(pollo)).esInsumo).toBe(true);
+  });
+});
+
+// PRP-030 · Fase 7: la web ya conoce los insumos y los manda en la bajada.
+describe('la bajada trae es_insumo y unidad (fase 7)', () => {
+  let marca = Date.parse('2099-02-01T00:00:00Z');
+  /** Una página con UN producto; cada llamada lleva una marca más nueva (gana la web). */
+  const pagina = (p: Partial<ProductoWeb> & { id: string; nombre: string }): PaginaBajada => ({
+    productos: [{
+      codigo: null, costo: 4, precio: 0, minimo: 1000, categoria_id: null, proveedor_id: null,
+      activo: true, variantes: false, stock_base: 0, ...p, catalogo_at: new Date((marca += 60_000)).toISOString(),
+    }],
+    categorias: [], proveedores: [], clientes: [], formas: [], movimientos: [], borrados: [],
+    cursor: { catalogo: 0, stock: 0, borrados: 0, at: null }, hay_mas: false,
+  });
+
+  test('un insumo que sube y baja de vuelta queda IGUAL (unidad, stock, mínimo, costo)', async () => {
+    const id = await crearProducto({ ...insumo('Frijol', 'kg', 6000, 2), stock: 2500 });
+    const antes = await prod(id);
+    await aplicarPagina(pagina({
+      id, nombre: 'Frijol', costo: antes.costo, minimo: antes.stockMin, stock_base: 999,
+      maneja_stock: true, es_insumo: true, unidad: 'kg',
+    }));
+    const despues = await prod(id);
+    expect(despues).toMatchObject({ esInsumo: true, unidad: 'kg', manejaStock: true, stock: 2500, stockMin: 2000, costo: 6 });
+    expect(soloVendibles(await listarProductos()).some((p) => p.id === id)).toBe(false);
+  });
+
+  test('un insumo nuevo creado en la web llega como insumo, con su stock base y fuera de la venta', async () => {
+    const id = '0f7a0000-0000-4000-8000-000000000001';
+    await aplicarPagina(pagina({ id, nombre: 'Leche', stock_base: 4000, minimo: 1000, es_insumo: true, unidad: 'l', maneja_stock: false }));
+    expect(await prod(id)).toMatchObject({ esInsumo: true, unidad: 'l', manejaStock: true, stock: 4000 });
+    expect(soloVendibles(await listarProductos()).some((p) => p.id === id)).toBe(false);
+  });
+
+  test('si el dueño lo desmarca en la web, la caja lo vuelve producto normal', async () => {
+    const id = await crearProducto(insumo('Panela', 'kg', 3000, 1));
+    await aplicarPagina(pagina({ id, nombre: 'Panela', es_insumo: false, unidad: 'und', maneja_stock: false, precio: 2000 }));
+    expect(await prod(id)).toMatchObject({ esInsumo: false, unidad: 'und', manejaStock: false });
+  });
+
+  test('web que manda solo la unidad: cambia la unidad y conserva el "es insumo" de la caja', async () => {
+    const id = await crearProducto(insumo('Azúcar', 'kg', 3500, 1));
+    await aplicarPagina(pagina({ id, nombre: 'Azúcar', unidad: 'g' }));
+    expect(await prod(id)).toMatchObject({ esInsumo: true, unidad: 'g', manejaStock: true });
+  });
+
+  test('una unidad que la caja no conoce no se aplica (y no tumba la página)', async () => {
+    const id = await crearProducto(insumo('Sal', 'kg', 2000, 1));
+    await aplicarPagina(pagina({ id, nombre: 'Sal', es_insumo: true, unidad: 'lb' }));
+    expect(await prod(id)).toMatchObject({ esInsumo: true, unidad: 'kg' });
+  });
+
+  test('un cambio más viejo de la web no pisa la caja (gana el último cambio)', async () => {
+    const id = await crearProducto(insumo('Lenteja', 'kg', 5000, 1));
+    const p = pagina({ id, nombre: 'Lenteja', es_insumo: false, unidad: 'und' });
+    p.productos[0].catalogo_at = '2000-01-01T00:00:00Z';
+    await aplicarPagina(p);
+    expect(await prod(id)).toMatchObject({ esInsumo: true, unidad: 'kg' });
   });
 });
 

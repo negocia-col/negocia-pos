@@ -1,6 +1,7 @@
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import { paymentMethods } from '@/db/schema';
 import { anularFiado, fiadosDeLaBajada, type FiadoWeb } from './bajada-fiados';
+import { esUnidad, type Unidad } from '@/features/inventario/lib/unidades';
 
 /**
  * PRP-029 · Fase 4: aplica en la caja UNA página de la bajada, en UNA
@@ -42,6 +43,10 @@ export interface ProductoWeb {
   stock_base: number;
   /** PRP-030: false = plato. Una web vieja no lo manda: la caja deja lo que tenía (o 1 si es nuevo). */
   maneja_stock?: boolean;
+  /** PRP-030 f7: insumo de cocina. Una web vieja no lo manda: la caja deja lo que tenía (o 0 si es nuevo). */
+  es_insumo?: boolean;
+  /** PRP-030 f7: unidad del insumo. Si no viene o no es válida, la caja deja la suya (o 'und'). */
+  unidad?: string;
 }
 export interface CategoriaWeb { id: string; nombre: string; catalogo_at: string }
 export interface ProveedorWeb {
@@ -184,6 +189,12 @@ async function formas(filas: FormaWeb[]): Promise<{ qs: QueryConstruible[]; conf
 const manejaStock = (p: ProductoWeb): number | null =>
   typeof p.maneja_stock === 'boolean' ? b(p.maneja_stock) : null;
 
+/** es_insumo de la web → 1/0, o null si no vino (web vieja). */
+const esInsumo = (p: ProductoWeb): number | null => (typeof p.es_insumo === 'boolean' ? b(p.es_insumo) : null);
+
+/** Unidad de la web si es una de las 5; si no, null (la caja conserva la suya). */
+const unidadWeb = (p: ProductoWeb): Unidad | null => (esUnidad(p.unidad) ? p.unidad : null);
+
 function productos(filas: ProductoWeb[]): QueryConstruible[] {
   const ahora = Math.floor(Date.now() / 1000);
   return filas.map((p) => {
@@ -193,22 +204,28 @@ function productos(filas: ProductoWeb[]): QueryConstruible[] {
     }
     return crudo(
       'INSERT INTO products (id, codigo_barras, nombre, categoria_id, proveedor_id, costo, precio, stock, stock_min, ' +
-        'activo, created_at, synced, catalogo_at, maneja_stock) VALUES (?, ?, ?, ' +
+        'activo, created_at, synced, catalogo_at, maneja_stock, es_insumo, unidad) VALUES (?, ?, ?, ' +
         '(SELECT id FROM categories WHERE id = ?), (SELECT id FROM suppliers WHERE id = ?), ?, ?, ?, ?, ?, ?, 1, ?, ' +
-        'coalesce(?, 1)) ' +
+        // Un insumo nuevo de la web nace manejando stock.
+        "CASE WHEN coalesce(?, 0) = 1 THEN 1 ELSE coalesce(?, 1) END, coalesce(?, 0), coalesce(?, 'und')) " +
         // El stock NO está en el SET: un producto que ya existe conserva el suyo.
         'ON CONFLICT(id) DO UPDATE SET codigo_barras = excluded.codigo_barras, nombre = excluded.nombre, ' +
         'categoria_id = excluded.categoria_id, proveedor_id = excluded.proveedor_id, costo = excluded.costo, ' +
         'precio = excluded.precio, stock_min = excluded.stock_min, activo = excluded.activo, ' +
         // Sin maneja_stock en lo que baja (web vieja) se conserva el de la caja.
-        // PRP-030 f6: un insumo de la caja SIEMPRE lleva inventario (la web aún no los conoce).
-        'maneja_stock = CASE WHEN products.es_insumo = 1 THEN 1 ELSE coalesce(?, products.maneja_stock) END, ' +
+        // PRP-030 f6/f7: un insumo SIEMPRE lleva inventario. El "es insumo" que
+        // vale es el de la web si lo manda (f7); si no (web vieja), el de la caja.
+        'maneja_stock = CASE WHEN excluded.es_insumo = 1 OR (? IS NULL AND products.es_insumo = 1) THEN 1 ' +
+        'ELSE coalesce(?, products.maneja_stock) END, ' +
+        'es_insumo = CASE WHEN ? IS NULL THEN products.es_insumo ELSE excluded.es_insumo END, ' +
+        'unidad = CASE WHEN ? IS NULL THEN products.unidad ELSE excluded.unidad END, ' +
         'catalogo_at = excluded.catalogo_at, synced = 1 ' +
         GANA_WEB('products'),
       [
         p.id, p.codigo, p.nombre, p.categoria_id, p.proveedor_id, p.costo, p.precio,
         Math.max(0, Math.trunc(p.stock_base ?? 0)), p.minimo, b(p.activo), ahora, ms(p.catalogo_at),
-        manejaStock(p), manejaStock(p),
+        esInsumo(p), manejaStock(p), esInsumo(p), unidadWeb(p),
+        esInsumo(p), manejaStock(p), esInsumo(p), unidadWeb(p),
       ]
     );
   });
