@@ -63,6 +63,32 @@ export const products = sqliteTable('products', {
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
   /** PRP-030 (0018): false = plato; se vende sin descontar stock ni alertar. */
   manejaStock: integer('maneja_stock', { mode: 'boolean' }).notNull().default(true),
+  /** PRP-030 (0019): carta del día. false = hoy no hay (no aparece al vender). Solo caja. */
+  disponibleHoy: integer('disponible_hoy', { mode: 'boolean' }).notNull().default(true),
+  /** PRP-030 (0019): "Sopa de hoy: ajiaco". Solo caja. */
+  textoDelDia: text('texto_del_dia'),
+});
+
+/** PRP-030 (0019): grupo de opciones de un plato ("Proteína"). Solo caja, no se sincroniza. */
+export const gruposOpciones = sqliteTable('grupos_opciones', {
+  id: text('id').primaryKey(),
+  productId: text('product_id').notNull().references(() => products.id),
+  nombre: text('nombre').notNull(),
+  obligatorio: integer('obligatorio', { mode: 'boolean' }).notNull().default(false),
+  /** Cuántas opciones se pueden escoger (≥ 1). */
+  maxEscoger: integer('max_escoger').notNull().default(1),
+  orden: integer('orden').notNull().default(0),
+});
+
+/** PRP-030 (0019): una opción de un grupo ("Res", +$2.000). Solo caja, no se sincroniza. */
+export const opciones = sqliteTable('opciones', {
+  id: text('id').primaryKey(),
+  grupoId: text('grupo_id').notNull().references(() => gruposOpciones.id),
+  nombre: text('nombre').notNull(),
+  precioExtra: real('precio_extra').notNull().default(0),
+  /** false = hoy no hay ("hoy no hay cerdo"). */
+  disponibleHoy: integer('disponible_hoy', { mode: 'boolean' }).notNull().default(true),
+  orden: integer('orden').notNull().default(0),
 });
 
 export const customers = sqliteTable('customers', {
@@ -131,6 +157,8 @@ export const saleItems = sqliteTable('sale_items', {
   costoUnit: real('costo_unit'),
   subtotal: real('subtotal').notNull(),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+  /** PRP-030 (0019): opciones escogidas como texto ("Fríjol · Res (+$ 2.000)"). null = sin opciones. */
+  detalle: text('detalle'),
 });
 
 export const expenses = sqliteTable('expenses', {
@@ -190,6 +218,8 @@ export const returns = sqliteTable('returns', {
   motivo: text('motivo'),
   vendedorId: text('vendedor_id').references(() => users.id),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
+  /** PRP-030 (0019): la línea devuelta. null = devolución vieja (se reparte por producto). */
+  saleItemId: text('sale_item_id').references(() => saleItems.id),
 });
 
 export const wastage = sqliteTable('wastage', {

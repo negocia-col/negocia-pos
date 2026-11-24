@@ -76,6 +76,8 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
           {venta.items.map((it, i) => (
             <div key={i}>
               <div style={{ fontWeight: 'bold', margin: '2px 0' }}>{it.nombre}</div>
+              {/* PRP-030: opciones escogidas y texto del día, en letra pequeña. */}
+              {it.detalle && <div style={{ fontSize: '10px', color: '#555', margin: '0 0 1px' }}>{it.detalle}</div>}
               <div style={{ ...fila, margin: '1px 0 4px' }}>
                 <span>
                   {it.cantidad} × {formatoCOP(it.precioUnit)}

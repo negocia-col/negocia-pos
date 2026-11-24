@@ -56,6 +56,8 @@ export type TablaSync = (typeof TABLAS_SYNC)[number]['tabla'];
 /** SQL de "pendiente de subir" para una tabla. */
 export const pendiente = (t: TablaSync) => sql`${t.synced} <> 1`;
 
+/** PRP-030: la carta del día es solo de la caja; no viaja a la web. */
+type ProductRow = Omit<typeof products.$inferSelect, 'disponibleHoy' | 'textoDelDia'>;
 type SaleRow = typeof sales.$inferSelect & { vendedorNombre: string | null };
 type SaleItemRow = typeof saleItems.$inferSelect & { productoNombre: string };
 type CreditRow = typeof credits.$inferSelect & {
@@ -76,7 +78,7 @@ export interface LotePendiente {
   paymentMethods: (typeof paymentMethods.$inferSelect)[];
   suppliers: (typeof suppliers.$inferSelect)[];
   customers: (typeof customers.$inferSelect)[];
-  products: (typeof products.$inferSelect)[];
+  products: ProductRow[];
   sales: SaleRow[];
   saleItems: SaleItemRow[];
   expenses: (typeof expenses.$inferSelect)[];
@@ -205,7 +207,12 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
       retRaw.map((r) => r.saleId),
       (b) =>
         db
-          .select({ saleId: saleItems.saleId, productId: saleItems.productId, precioUnit: saleItems.precioUnit })
+          .select({
+            id: saleItems.id,
+            saleId: saleItems.saleId,
+            productId: saleItems.productId,
+            precioUnit: saleItems.precioUnit,
+          })
           .from(saleItems)
           .where(inArray(saleItems.saleId, b))
     ),
@@ -215,6 +222,9 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
   const nombreProd = new Map(productosNombre.map((pr) => [pr.id, pr.nombre]));
   const clientePorId = new Map(clientes.map((c) => [c.id, c]));
   const precioLinea = new Map(lineasDeDevolucion.map((l) => [`${l.saleId}|${l.productId}`, l.precioUnit]));
+  // PRP-030: con la línea guardada, el precio es el de ESA línea (el mismo plato
+  // puede venir dos veces con opciones y precios distintos).
+  const precioPorLinea = new Map(lineasDeDevolucion.map((l) => [l.id, l.precioUnit]));
 
   const ventas: SaleRow[] = ventasRaw.map((v) => ({
     ...v,
@@ -231,7 +241,10 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
   const devoluciones: ReturnRow[] = retRaw.map((r) => ({
     ...r,
     productoNombre: nombreProd.get(r.productId) ?? 'Producto',
-    precioUnit: precioLinea.get(`${r.saleId}|${r.productId}`) ?? 0,
+    precioUnit:
+      (r.saleItemId ? precioPorLinea.get(r.saleItemId) : undefined) ??
+      precioLinea.get(`${r.saleId}|${r.productId}`) ??
+      0,
   }));
   const mermas: WastageRow[] = wasRaw.map((w) => ({
     ...w,
@@ -256,7 +269,7 @@ export async function recolectarPendientes(): Promise<Recoleccion> {
     paymentMethods: formasDeCobro,
     suppliers: su,
     customers: cu,
-    products: p,
+    products: p.map(({ disponibleHoy: _d, textoDelDia: _t, ...fila }) => fila),
     sales: ventas,
     saleItems: lineas,
     expenses: e,

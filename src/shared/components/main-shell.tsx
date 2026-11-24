@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/features/auth/store/auth-store';
 import { useAutoBloqueo } from '@/features/auth/lib/use-auto-bloqueo';
 import { UsersManager } from '@/features/auth/components/users-manager';
@@ -17,11 +17,13 @@ import { SyncView } from '@/features/sync/components/sync-view';
 import { SyncIndicator } from '@/features/sync/components/sync-indicator';
 import { SyncRecordatorio } from '@/features/sync/components/sync-recordatorio';
 import { BusinessView } from '@/features/negocio/components/business-view';
+import { CartaHoyView } from '@/features/restaurante/components/carta-hoy-view';
+import { useTipoNegocio } from '@/features/negocio/store/tipo-negocio-store';
 import { type EstadoLicencia } from '@/features/licencia/services/license-repo';
 import {
   ShoppingCart, History, FileText, CreditCard, Receipt, Wallet, Package,
   AlertTriangle, BarChart3, Activity, Users, Store, HardDrive, RefreshCcw,
-  Moon, Sun, Lock, LogOut, type LucideIcon,
+  Moon, Sun, Lock, LogOut, UtensilsCrossed, type LucideIcon,
 } from 'lucide-react';
 import { Logo } from '@/shared/components/logo';
 import { alternarTema, temaGuardado, type Tema } from '@/shared/lib/tema';
@@ -34,6 +36,7 @@ type Vista =
   | 'gastos'
   | 'caja'
   | 'inventario'
+  | 'carta'
   | 'mermas'
   | 'reportes'
   | 'actividad'
@@ -43,13 +46,13 @@ type Vista =
   | 'nube';
 
 /**
- * Las 14 pestanas, con el MISMO icono que negocia-web le da a cada concepto
+ * Las 14 pestanas (15 con "Carta de hoy" en modo restaurante), con el MISMO icono que negocia-web le da a cada concepto
  * (ver src/config/business-modules.ts alla): Ventas->ShoppingCart,
  * Fiados->CreditCard, Gastos->Receipt, Inventario->Package, Mermas->AlertTriangle.
  * Historial, Caja, Respaldo y Nube no existen en la web; se eligieron por
  * cercania. Si alla se cambia un icono, cambiarlo aqui tambien.
  */
-const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean }[] = [
+const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean; soloRestaurante?: boolean }[] = [
   { id: 'ventas',       label: 'Ventas',       icon: ShoppingCart },
   { id: 'historial',    label: 'Historial',    icon: History },
   { id: 'cotizaciones', label: 'Cotizaciones', icon: FileText },
@@ -57,6 +60,8 @@ const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean 
   { id: 'gastos',       label: 'Gastos',       icon: Receipt },
   { id: 'caja',         label: 'Caja',         icon: Wallet },
   { id: 'inventario',   label: 'Inventario',   icon: Package },
+  // PRP-030: qué platos y opciones hay hoy. Solo restaurante y solo el dueño.
+  { id: 'carta',        label: 'Carta de hoy', icon: UtensilsCrossed, soloAdmin: true, soloRestaurante: true },
   { id: 'mermas',       label: 'Mermas',       icon: AlertTriangle },
   { id: 'reportes',     label: 'Reportes',     icon: BarChart3 },
   { id: 'actividad',    label: 'Actividad',    icon: Activity,   soloAdmin: true },
@@ -73,7 +78,15 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   const [vista, setVista] = useState<Vista>('ventas');
   const [tema, setTema] = useState<Tema>(temaGuardado);
   const esAdmin = vendedor?.rol === 'admin';
+  const cargarTipo = useTipoNegocio((s) => s.cargar);
+  const esRestaurante = useTipoNegocio((s) => s.tipo === 'restaurant');
   useAutoBloqueo();
+
+  // PRP-030: el tipo de negocio se relee al cambiar de pestaña (toma lo que se
+  // guardó en Negocio o lo que bajó de la web, sin reiniciar la caja).
+  useEffect(() => {
+    cargarTipo();
+  }, [vista, cargarTipo]);
 
   // La sincronización con la nube la lleva el motor automático (App.tsx):
   // sigue corriendo con la pantalla bloqueada. Aquí solo se muestra su estado.
@@ -94,7 +107,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
             </h1>
           </div>
           <nav className="flex flex-wrap gap-1">
-            {VISTAS.filter((v) => !v.soloAdmin || esAdmin).map(({ id, label, icon: Icon }) => (
+            {VISTAS.filter((v) => (!v.soloAdmin || esAdmin) && (!v.soloRestaurante || esRestaurante)).map(({ id, label, icon: Icon }) => (
               <TabBtn key={id} activa={vista === id} icon={Icon} onClick={() => setVista(id)}>
                 {label}
               </TabBtn>
@@ -150,6 +163,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
         {vista === 'gastos' && <ExpensesView />}
         {vista === 'caja' && <CashView />}
         {vista === 'inventario' && <InventoryManager />}
+        {vista === 'carta' && esAdmin && esRestaurante && <CartaHoyView />}
         {vista === 'mermas' && <WastageView />}
         {vista === 'reportes' && <ReportsView />}
         {vista === 'actividad' && esAdmin && <ActivityView />}

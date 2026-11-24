@@ -7,7 +7,6 @@ import {
 import { listarClientes, type Cliente } from '@/features/clientes/services/customers-repo';
 import {
   registrarVenta,
-  type ItemCarrito,
   type MetodoPago,
   type VentaRegistrada,
 } from '../services/sales-repo';
@@ -23,6 +22,12 @@ import {
   type FormaDeCobro,
   type TipoPago,
 } from '@/features/negocio/services/payment-methods-repo';
+import { CartRow, ProductoCard } from './cart-items';
+import { useEsRestaurante } from '@/features/negocio/store/tipo-negocio-store';
+import { gruposPorProducto } from '@/features/restaurante/services/opciones-repo';
+import { SelectorOpciones } from '@/features/restaurante/components/selector-opciones';
+import { armarDetalle, type GrupoOpciones, type LineaConOpciones } from '@/features/restaurante/lib/opciones';
+import { agregarAlCarrito, claveDe, unidadesEnCarrito } from '../lib/carrito';
 
 /**
  * El enum viejo que le corresponde a un tipo. El puente y la historia siguen
@@ -32,6 +37,13 @@ function metodoLegacy(tipo: TipoPago): MetodoPago {
   if (tipo === 'efectivo') return 'efectivo';
   if (tipo === 'fiado') return 'credito';
   return 'transferencia';  // transferencia y tarjeta
+}
+
+/** Plato esperando que el cajero escoja sus opciones. */
+interface Eligiendo {
+  producto: Producto;
+  cantidad: number;
+  precio: number | null;
 }
 
 /** Tope de tarjetas en pantalla: con muchos productos, dibujarlas todas trababa la caja. */
@@ -64,6 +76,10 @@ export function SalesView() {
   // el cobro `forma` vuelve a la preferida para la siguiente venta.
   const [reciboForma, setReciboForma] = useState<FormaDeCobro | null>(null);
   const [gestionarClientes, setGestionarClientes] = useState(false);
+  // PRP-030: en modo restaurante, la carta de hoy y las opciones de cada plato.
+  const esRestaurante = useEsRestaurante();
+  const [grupos, setGrupos] = useState<Map<string, GrupoOpciones[]>>(new Map());
+  const [eligiendo, setEligiendo] = useState<Eligiendo | null>(null);
 
   async function recargarFormas() {
     setFormas(await listarFormasDeCobro(true));
@@ -80,31 +96,53 @@ export function SalesView() {
     recargarClientes();
     recargarFormas();
   }, []);
+  useEffect(() => {
+    if (esRestaurante) gruposPorProducto().then(setGrupos, (e: unknown) => setAviso(String(e)));
+    else setGrupos(new Map());
+  }, [esRestaurante]);
+
+  // PRP-030: en modo restaurante lo que hoy no hay no se ofrece (ni al buscar ni por voz).
+  const vendibles = useMemo(
+    () => (esRestaurante ? productos.filter((p) => p.disponibleHoy) : productos),
+    [productos, esRestaurante]
+  );
 
   const visibles = useMemo(() => {
     const q = filtro.trim().toLowerCase();
-    if (!q) return productos;
-    return productos.filter(
+    if (!q) return vendibles;
+    return vendibles.filter(
       (p) =>
         p.nombre.toLowerCase().includes(q) ||
         (p.codigoBarras?.toLowerCase().includes(q) ?? false)
     );
-  }, [productos, filtro]);
+  }, [vendibles, filtro]);
 
   const total = useMemo(
     () => carrito.reduce((acc, it) => acc + it.cantidad * it.precioUnit, 0),
     [carrito]
   );
 
-  /** Stock disponible descontando lo que ya está en el carrito. */
+  /** Stock disponible descontando lo que ya está en el carrito (todas sus líneas). */
   function disponible(p: Producto): number {
     // PRP-030: un plato no se agota (no maneja inventario).
     if (!p.manejaStock) return Infinity;
-    const enCarrito = carrito.find((it) => it.productId === p.id)?.cantidad ?? 0;
-    return p.stock - enCarrito;
+    return p.stock - unidadesEnCarrito(carrito, p.id);
   }
 
   function agregar(p: Producto, cantidad = 1, precio: number | null = null) {
+    // PRP-030: un plato con opciones abre el selector antes de entrar al carrito.
+    const opciones = esRestaurante ? grupos.get(p.id) : undefined;
+    if (opciones && opciones.length > 0) {
+      setAviso(null);
+      setEligiendo({ producto: p, cantidad, precio });
+      return;
+    }
+    const detalle = esRestaurante ? armarDetalle(p.textoDelDia, []) : null;
+    ponerEnCarrito(p, cantidad, precio, { precioUnit: p.precio, detalle });
+  }
+
+  /** Pone la línea en el carrito. `linea.precioUnit` ya trae los extras de las opciones. */
+  function ponerEnCarrito(p: Producto, cantidad: number, precio: number | null, linea: LineaConOpciones) {
     if (disponible(p) < cantidad) {
       setAviso(
         disponible(p) <= 0
@@ -114,70 +152,55 @@ export function SalesView() {
       return;
     }
     setAviso(null);
-    setCarrito((prev) => {
-      const existente = prev.find((it) => it.productId === p.id);
-      if (existente) {
-        return prev.map((it) =>
-          it.productId === p.id
-            ? {
-                ...it,
-                cantidad: it.cantidad + cantidad,
-                // Sin precio dicho no se pisa el que ya tenía la línea.
-                ...(precio !== null && { precioUnit: precio, precioDicho: true }),
-                precioLista: p.precio,
-              }
-            : it
-        );
-      }
-      return [
-        ...prev,
-        {
-          productId: p.id,
-          nombre: p.nombre,
-          cantidad,
-          precioUnit: precio ?? p.precio,
-          precioLista: p.precio,
-          precioDicho: precio !== null,
-        },
-      ];
-    });
-  }
-
-  function cambiarPrecio(productId: string, precio: number) {
+    const extra = linea.precioUnit - p.precio;
     setCarrito((prev) =>
-      prev.map((it) =>
-        it.productId === productId ? { ...it, precioUnit: precio, precioDicho: false } : it
-      )
+      agregarAlCarrito(prev, {
+        productId: p.id,
+        nombre: p.nombre,
+        cantidad,
+        precioUnit: (precio ?? p.precio) + extra,
+        precioLista: linea.precioUnit,
+        precioDicho: precio !== null,
+        ...(linea.detalle && { detalle: linea.detalle }),
+      })
     );
   }
 
-  function cambiarCantidad(productId: string, delta: number) {
-    if (delta > 0) {
-      const p = productos.find((x) => x.id === productId);
-      const actual = carrito.find((it) => it.productId === productId)?.cantidad ?? 0;
-      if (p && p.manejaStock && actual + delta > p.stock) {
+  function cambiarPrecio(clave: string, precio: number) {
+    setCarrito((prev) =>
+      prev.map((it) => (claveDe(it) === clave ? { ...it, precioUnit: precio, precioDicho: false } : it))
+    );
+  }
+
+  function cambiarCantidad(clave: string, delta: number) {
+    const linea = carrito.find((it) => claveDe(it) === clave);
+    if (delta > 0 && linea) {
+      const p = productos.find((x) => x.id === linea.productId);
+      if (p && p.manejaStock && unidadesEnCarrito(carrito, p.id) + delta > p.stock) {
         setAviso(`De "${p.nombre}" solo quedan ${p.stock}.`);
         return;
       }
     }
     setCarrito((prev) =>
       prev
-        .map((it) => (it.productId === productId ? { ...it, cantidad: it.cantidad + delta } : it))
+        .map((it) => (claveDe(it) === clave ? { ...it, cantidad: it.cantidad + delta } : it))
         .filter((it) => it.cantidad > 0)
     );
   }
 
-  function quitar(productId: string) {
-    setCarrito((prev) => prev.filter((it) => it.productId !== productId));
+  function quitar(clave: string) {
+    setCarrito((prev) => prev.filter((it) => claveDe(it) !== clave));
   }
 
   async function alEscanear(codigo: string) {
     const encontrado = await buscarPorCodigoBarras(codigo);
-    if (encontrado) {
+    if (!encontrado) {
+      setAviso(`No hay ningún producto con el código ${codigo}.`);
+    } else if (esRestaurante && !encontrado.disponibleHoy) {
+      setAviso(`Hoy no hay "${encontrado.nombre}" (está apagado en la Carta de hoy).`);
+    } else {
       agregar(encontrado);
       setFiltro('');
-    } else {
-      setAviso(`No hay ningún producto con el código ${codigo}.`);
     }
   }
 
@@ -212,9 +235,9 @@ export function SalesView() {
       // Descuenta solo lo vendido en memoria, sin recargar todo el catálogo.
       setProductos((prev) =>
         prev.map((p) => {
-          const item = vendido.find((it) => it.productId === p.id);
-          if (!item || !p.manejaStock) return p;
-          const stock = Math.max(0, p.stock - item.cantidad);
+          const vendidas = unidadesEnCarrito(vendido, p.id);
+          if (vendidas === 0 || !p.manejaStock) return p;
+          const stock = Math.max(0, p.stock - vendidas);
           return { ...p, stock, bajoStock: stock <= p.stockMin };
         })
       );
@@ -230,7 +253,7 @@ export function SalesView() {
     <div className="flex h-full">
       {/* Columna izquierda: buscador + catálogo */}
       <div className="flex flex-1 flex-col overflow-hidden p-6">
-        <VozBar productos={productos} onAgregar={agregar} onAviso={setAviso} />
+        <VozBar productos={vendibles} onAgregar={agregar} onAviso={setAviso} />
         <BarcodeInput value={filtro} onChange={setFiltro} onScan={alEscanear} />
 
         {aviso && (
@@ -281,13 +304,13 @@ export function SalesView() {
             <div className="flex flex-col gap-2">
               {carrito.map((it) => (
                 <CartRow
-                  key={it.productId}
+                  key={claveDe(it)}
                   item={it}
-                  onMas={() => cambiarCantidad(it.productId, 1)}
-                  onMenos={() => cambiarCantidad(it.productId, -1)}
-                  onQuitar={() => quitar(it.productId)}
-                  onPrecio={(v) => cambiarPrecio(it.productId, v)}
-                  onUsarLista={() => cambiarPrecio(it.productId, it.precioLista ?? it.precioUnit)}
+                  onMas={() => cambiarCantidad(claveDe(it), 1)}
+                  onMenos={() => cambiarCantidad(claveDe(it), -1)}
+                  onQuitar={() => quitar(claveDe(it))}
+                  onPrecio={(v) => cambiarPrecio(claveDe(it), v)}
+                  onUsarLista={() => cambiarPrecio(claveDe(it), it.precioLista ?? it.precioUnit)}
                 />
               ))}
             </div>
@@ -370,6 +393,19 @@ export function SalesView() {
         />
       )}
 
+      {eligiendo && (
+        <SelectorOpciones
+          plato={eligiendo.producto}
+          grupos={grupos.get(eligiendo.producto.id) ?? []}
+          cantidadInicial={eligiendo.cantidad}
+          onCancelar={() => setEligiendo(null)}
+          onConfirmar={(linea, cantidad) => {
+            ponerEnCarrito(eligiendo.producto, cantidad, eligiendo.precio, linea);
+            setEligiendo(null);
+          }}
+        />
+      )}
+
       {gestionarClientes && (
         <CustomersManager
           onClose={() => {
@@ -378,103 +414,6 @@ export function SalesView() {
           }}
         />
       )}
-    </div>
-  );
-}
-
-function ProductoCard({
-  producto,
-  disponible,
-  onClick,
-}: {
-  producto: Producto;
-  disponible: number;
-  onClick: () => void;
-}) {
-  const agotado = disponible <= 0;
-  return (
-    <button
-      onClick={onClick}
-      disabled={agotado}
-      className={`flex flex-col rounded-xl border border-gray-800 p-3 text-left transition-colors ${
-        agotado ? 'cursor-not-allowed opacity-40' : 'bg-gray-950 hover:border-green-600 hover:bg-gray-900'
-      }`}
-    >
-      <p className="line-clamp-2 text-sm font-medium text-white">{producto.nombre}</p>
-      <p className="mt-1 text-base font-semibold text-green-400">{formatoCOP(producto.precio)}</p>
-      <p className={`mt-0.5 text-xs ${producto.bajoStock ? 'text-amber-400' : 'text-gray-500'}`}>
-        {!producto.manejaStock ? '\u00a0' : agotado ? 'Sin stock' : `Stock: ${disponible}`}
-      </p>
-    </button>
-  );
-}
-
-function CartRow({
-  item,
-  onMas,
-  onMenos,
-  onQuitar,
-  onPrecio,
-  onUsarLista,
-}: {
-  item: ItemCarrito;
-  onMas: () => void;
-  onMenos: () => void;
-  onQuitar: () => void;
-  onPrecio: (precio: number) => void;
-  onUsarLista: () => void;
-}) {
-  return (
-    <div className="rounded-xl bg-gray-800/60 px-3 py-2.5">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-sm font-medium text-white">{item.nombre}</p>
-        <button onClick={onQuitar} className="text-xs text-gray-500 hover:text-red-400">
-          ✕
-        </button>
-      </div>
-      {item.precioDicho && item.precioLista !== undefined && item.precioLista !== item.precioUnit && (
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-700/50 bg-amber-900/20 px-2 py-1.5 text-xs text-amber-300">
-          <span>
-            Dijiste {formatoCOP(item.precioUnit)}, en inventario está a {formatoCOP(item.precioLista)}
-          </span>
-          <button
-            onClick={onUsarLista}
-            className="shrink-0 rounded-md bg-amber-700/40 px-2 py-1 font-medium hover:bg-amber-700/60"
-          >
-            Usar {formatoCOP(item.precioLista)}
-          </button>
-        </div>
-      )}
-      <div className="mt-2 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onMenos}
-            className="h-7 w-7 rounded-xl bg-gray-700 text-white hover:bg-gray-600"
-          >
-            −
-          </button>
-          <span className="w-6 text-center text-sm text-white">{item.cantidad}</span>
-          <button
-            onClick={onMas}
-            className="h-7 w-7 rounded-xl bg-gray-700 text-white hover:bg-gray-600"
-          >
-            +
-          </button>
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            min={0}
-            value={item.precioUnit}
-            onChange={(e) => onPrecio(Math.max(0, Number(e.target.value) || 0))}
-            title="Precio por unidad"
-            className="w-20 rounded-lg bg-gray-700 px-2 py-1 text-right text-xs text-white outline-none focus:ring-2 focus:ring-green-500"
-          />
-          <span className="w-20 text-right text-sm font-semibold text-white">
-            {formatoCOP(item.cantidad * item.precioUnit)}
-          </span>
-        </div>
-      </div>
     </div>
   );
 }

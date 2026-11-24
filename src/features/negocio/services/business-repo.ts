@@ -116,3 +116,9 @@ export async function guardarTipoNegocio(tipo: string): Promise<void> {
     db.update(business).set({ tipoNegocio: tipo }),
   ]);
 }
+
+/** PRP-030: solo el tipo de negocio (consulta liviana, sin el logo). 'store' si no hay fila. */
+export async function obtenerTipoNegocio(): Promise<string> {
+  const [f] = await getDb().select({ tipo: business.tipoNegocio }).from(business).limit(1);
+  return f?.tipo ?? 'store';
+}
