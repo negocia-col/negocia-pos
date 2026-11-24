@@ -121,7 +121,11 @@ export function CashView() {
             Base {formatoCOP(resumen.baseHoy)} + ventas efectivo{' '}
             {formatoCOP(resumen.ventasEfectivoHoy)}
             {resumen.propinasEfectivoHoy > 0 && <> + propinas {formatoCOP(resumen.propinasEfectivoHoy)}</>}
-            {resumen.abonosEfectivoHoy > 0 && <> + abonos {formatoCOP(resumen.abonosEfectivoHoy)}</>}{' '}
+            {resumen.abonosEfectivoHoy > 0 && <> + abonos {formatoCOP(resumen.abonosEfectivoHoy)}</>}
+            {/* PRP-033: cuadres de domiciliarios menos bases que salieron hoy. */}
+            {resumen.domiciliosHoy !== 0 && (
+              <> {resumen.domiciliosHoy > 0 ? '+' : '−'} domicilios {formatoCOP(Math.abs(resumen.domiciliosHoy))}</>
+            )}{' '}
             − gastos {formatoCOP(resumen.gastosHoy)}
             {resumen.devolucionesHoy > 0 && (
               <> − devoluciones {formatoCOP(resumen.devolucionesHoy)}</>

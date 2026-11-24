@@ -41,13 +41,14 @@ export async function comandasDeHoy(ahora: Date = new Date()): Promise<Comanda[]
     .select({ c: comandas, mesa: mesas.nombre })
     .from(comandas)
     .innerJoin(pedidos, eq(pedidos.id, comandas.pedidoId))
-    .innerJoin(mesas, eq(mesas.id, pedidos.mesaId))
+    // PRP-033: un domicilio no tiene mesa (su encabezado ya dice DOMICILIO).
+    .leftJoin(mesas, eq(mesas.id, pedidos.mesaId))
     .where(gte(comandas.createdAt, inicioDiaColombia(ahora)))
     .orderBy(desc(comandas.createdAt));
   const limite = ahora.getTime() - VENTANA_COLA_MS;
   return filas.map(({ c, mesa }) => ({
     id: c.id,
-    mesa,
+    mesa: mesa ?? 'Domicilio',
     tipo: c.tipo,
     texto: c.texto,
     impresa: c.impresa,

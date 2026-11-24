@@ -17,8 +17,28 @@ describe('calcularEfectivoEsperado', () => {
       gastosHoy: 0,
       devolucionesHoy: 0,
       propinasEfectivoHoy: 0,
+      domiciliosHoy: 0,
       efectivoEsperado: 50000,
     });
+  });
+
+  it('PRP-033: domicilios entran con el cuadre; la base sale el día que salió (cruza medianoche)', () => {
+    const r = calcularEfectivoEsperado(
+      entrada({
+        baseHoy: 50000,
+        // Un domicilio en efectivo liquidado hoy NO suma como venta: su plata entra con el cuadre.
+        ventas: [{ id: 'd1', fecha: hoy, metodoPago: 'efectivo', total: 28000, canal: 'domicilio' }],
+        domicilios: {
+          // Salió ayer 11:59 p. m. con 20.000 de base y se cuadró hoy: entra todo lo entregado.
+          // Salió hoy con 10.000 de base y sigue en la calle: el cajón tiene 10.000 menos.
+          cuadres: [{ fecha: hoyTemprano, entregado: 20000 + 31000 }],
+          bases: [{ fecha: ayer, base: 20000 }, { fecha: hoy, base: 10000 }],
+        },
+      })
+    );
+    expect(r.ventasEfectivoHoy).toBe(0);
+    expect(r.domiciliosHoy).toBe(51000 - 10000);
+    expect(r.efectivoEsperado).toBe(50000 + 41000);
   });
 
   it('día completo: efectivo + transferencia + fiado + abono + gasto + devolución de efectivo', () => {

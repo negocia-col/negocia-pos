@@ -55,7 +55,8 @@ async function cuentaAbierta(pedidoId: string): Promise<CuentaMesa | null> {
 async function armarCuenta(p: typeof pedidos.$inferSelect): Promise<CuentaMesa> {
   const db = getDb();
   const [[mesa], filas] = await Promise.all([
-    db.select({ nombre: mesas.nombre }).from(mesas).where(eq(mesas.id, p.mesaId)),
+    // PRP-033: un domicilio no tiene mesa (no se abre por aquí, pero no debe romper).
+    db.select({ nombre: mesas.nombre }).from(mesas).where(eq(mesas.id, p.mesaId ?? '')),
     db.select().from(pedidoItems).where(eq(pedidoItems.pedidoId, p.id)).orderBy(asc(pedidoItems.createdAt)),
   ]);
   const [nombres, mesero] = await Promise.all([
@@ -64,8 +65,8 @@ async function armarCuenta(p: typeof pedidos.$inferSelect): Promise<CuentaMesa> 
   ]);
   return {
     pedidoId: p.id,
-    mesaId: p.mesaId,
-    mesaNombre: mesa?.nombre ?? 'Mesa',
+    mesaId: p.mesaId ?? '',
+    mesaNombre: mesa?.nombre ?? (p.tipo === 'domicilio' ? 'Domicilio' : 'Mesa'),
     meseroId: p.meseroId,
     meseroNombre: p.meseroId ? mesero.get(p.meseroId) ?? null : null,
     abiertoAt: p.abiertoAt,

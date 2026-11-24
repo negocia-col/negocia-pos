@@ -31,7 +31,7 @@ type Modal = { tipo: 'anular'; item: ItemCuenta } | { tipo: 'precuenta' } | { ti
 interface Recibo { venta: VentaRegistrada; forma: FormaDeCobro; cliente: string | null }
 
 /** Carta de hoy: productos activos y disponibles hoy, filtrados por la búsqueda. */
-function useCarta(filtro: string) {
+export function useCarta(filtro: string) {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [grupos, setGrupos] = useState<Map<string, GrupoOpciones[]>>(new Map());
   useEffect(() => {

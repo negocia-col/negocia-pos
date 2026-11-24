@@ -19,6 +19,8 @@ export const business = sqliteTable('business', {
   propinaSugeridaPct: real('propina_sugerida_pct').notNull().default(10),
   /** PRP-030 (0022): meseros en el celular (servidor en la red del local). Apagado por defecto. */
   meserosCelular: integer('meseros_celular', { mode: 'boolean' }).notNull().default(false),
+  /** PRP-033 (0024): valor del domicilio por defecto (el cajero lo cambia en cada uno). */
+  valorDomicilio: real('valor_domicilio').notNull().default(0),
 });
 
 export const users = sqliteTable('users', {
@@ -28,6 +30,8 @@ export const users = sqliteTable('users', {
   rol: text('rol', { enum: ['admin', 'vendedor'] }).notNull().default('vendedor'),
   activo: integer('activo', { mode: 'boolean' }).notNull().default(true),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+  /** PRP-033 (0024): null = no es domiciliario; 'fijo' (empleado) | 'externo' (por carrera). */
+  tipoDomiciliario: text('tipo_domiciliario', { enum: ['fijo', 'externo'] }),
 });
 
 export const categories = sqliteTable('categories', {
@@ -162,6 +166,17 @@ export const sales = sqliteTable('sales', {
   meseroNombre: text('mesero_nombre'),
   /** PRP-030 (0020): propina voluntaria. NO está dentro de total (no es venta ni utilidad). */
   propina: real('propina').notNull().default(0),
+  /** PRP-033 (0024): 'domicilio' o null (mostrador / mesa). */
+  canal: text('canal', { enum: ['domicilio'] }),
+  /** PRP-033 (0024): quién llevó el domicilio. */
+  domiciliarioNombre: text('domiciliario_nombre'),
+  /**
+   * PRP-033 (0024): valor del domicilio. NO está dentro de total (como la propina).
+   * Si es del negocio (domiciliario fijo) suma en ventas y utilidad; si es del
+   * domiciliario (externo) no suma en nada.
+   */
+  valorDomicilio: real('valor_domicilio').notNull().default(0),
+  valorDomicilioDe: text('valor_domicilio_de', { enum: ['negocio', 'domiciliario'] }),
 });
 
 export const saleItems = sqliteTable('sale_items', {
@@ -286,6 +301,8 @@ export const cashCounts = sqliteTable('cash_counts', {
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
   /** PRP-030 (0020): propinas cobradas en efectivo (suman al cajón, no a ventas). */
   propinas: real('propinas').notNull().default(0),
+  /** PRP-033 (0024): neto que entró por cuadres de domicilios (entregado − bases que habían salido). */
+  domicilios: real('domicilios').notNull().default(0),
 });
 
 export const syncOutbox = sqliteTable('sync_outbox', {
@@ -388,15 +405,20 @@ export const mesas = sqliteTable('mesas', {
   activa: integer('activa', { mode: 'boolean' }).notNull().default(true),
 });
 
-/** PRP-030 (0020): la cuenta de una mesa. Una sola 'abierto' por mesa (índice único). */
+/**
+ * PRP-030 (0020): la cuenta de una mesa. Una sola 'abierto' por mesa (índice único).
+ * PRP-033 (0024): o un domicilio (tipo 'domicilio', sin mesa).
+ */
 export const pedidos = sqliteTable('pedidos', {
   id: text('id').primaryKey(),
-  mesaId: text('mesa_id').notNull().references(() => mesas.id),
+  /** null solo en un domicilio. */
+  mesaId: text('mesa_id').references(() => mesas.id),
   meseroId: text('mesero_id').references(() => users.id),
   estado: text('estado', { enum: ['abierto', 'cobrado', 'anulado'] }).notNull().default('abierto'),
   ventaId: text('venta_id').references(() => sales.id),
   abiertoAt: integer('abierto_at', { mode: 'timestamp_ms' }).notNull(),
   cerradoAt: integer('cerrado_at', { mode: 'timestamp_ms' }),
+  tipo: text('tipo', { enum: ['mesa', 'domicilio'] }).notNull().default('mesa'),
 });
 
 /** PRP-030 (0020): platos de una cuenta. */
@@ -462,4 +484,53 @@ export const salidasCocina = sqliteTable('salidas_cocina', {
   anulada: integer('anulada', { mode: 'boolean' }).notNull().default(false),
   anuladaPor: text('anulada_por').references(() => users.id),
   anuladaAt: integer('anulada_at', { mode: 'timestamp_ms' }),
+});
+
+/** PRP-033 (0024): un cuadre de domiciliario (foto de lo esperado y lo contado). */
+export const cuadresDomiciliario = sqliteTable('cuadres_domiciliario', {
+  id: text('id').primaryKey(),
+  domiciliarioId: text('domiciliario_id').notNull().references(() => users.id),
+  domicilios: integer('domicilios').notNull(),
+  base: real('base').notNull(),
+  efectivoCobrado: real('efectivo_cobrado').notNull(),
+  pagoDomiciliario: real('pago_domiciliario').notNull(),
+  efectivoEsperado: real('efectivo_esperado').notNull(),
+  efectivoEntregado: real('efectivo_entregado').notNull(),
+  diferencia: real('diferencia').notNull(),
+  transferencias: real('transferencias').notNull().default(0),
+  transferenciasSinConfirmar: integer('transferencias_sin_confirmar').notNull().default(0),
+  cerradoPor: text('cerrado_por').references(() => users.id),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** PRP-033 (0024): datos de entrega de un pedido tipo 'domicilio'. Tiempos en ms. */
+export const domicilios = sqliteTable('domicilios', {
+  id: text('id').primaryKey(),
+  pedidoId: text('pedido_id').notNull().references(() => pedidos.id),
+  clienteId: text('cliente_id').references(() => customers.id),
+  nombre: text('nombre').notNull(),
+  telefono: text('telefono').notNull(),
+  direccion: text('direccion').notNull(),
+  indicaciones: text('indicaciones'),
+  domiciliarioId: text('domiciliario_id').references(() => users.id),
+  formaPago: text('forma_pago', { enum: ['efectivo', 'transferencia'] }).notNull(),
+  metodoPagoId: text('metodo_pago_id').references(() => paymentMethods.id),
+  pagaCon: real('paga_con'),
+  baseCambio: real('base_cambio').notNull().default(0),
+  valorDomicilio: real('valor_domicilio').notNull().default(0),
+  valorDomicilioDe: text('valor_domicilio_de', { enum: ['negocio', 'domiciliario'] }),
+  estado: text('estado', {
+    enum: ['preparando', 'en_calle', 'entregado', 'no_entregado', 'liquidado', 'anulado'],
+  }).notNull().default('preparando'),
+  motivo: text('motivo'),
+  anuladoPor: text('anulado_por').references(() => users.id),
+  /** Enganche del PRP-032: el pago del confirmador que confirmó la transferencia. */
+  pagoId: text('pago_id'),
+  pagoConfirmadoPor: text('pago_confirmado_por', { enum: ['auto', 'domiciliario', 'cajero'] }),
+  salioAt: integer('salio_at', { mode: 'timestamp_ms' }),
+  entregadoAt: integer('entregado_at', { mode: 'timestamp_ms' }),
+  liquidadoAt: integer('liquidado_at', { mode: 'timestamp_ms' }),
+  anuladoAt: integer('anulado_at', { mode: 'timestamp_ms' }),
+  cuadreId: text('cuadre_id').references(() => cuadresDomiciliario.id),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 });

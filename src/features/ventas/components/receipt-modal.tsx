@@ -49,7 +49,9 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
           <h3 className="flex items-center gap-1.5 text-lg font-semibold text-green-400">
             <Check size={17} /> Venta registrada
           </h3>
-          <span className="text-sm text-gray-400">{formatoCOP(venta.total + (venta.propina ?? 0))}</span>
+          <span className="text-sm text-gray-400">
+            {formatoCOP(venta.total + (venta.propina ?? 0) + (venta.valorDomicilio ?? 0))}
+          </span>
         </div>
 
         {/* Recibo: fondo blanco tipo ticket, fijo en ambos temas (escala neutral,
@@ -69,6 +71,12 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
             <div style={{ margin: '2px 0', fontWeight: 'bold' }}>
               {venta.mesaNombre}
               {venta.meseroNombre ? ` · Mesero: ${venta.meseroNombre}` : ''}
+            </div>
+          )}
+          {/* PRP-033: domicilio → quién lo llevó. */}
+          {venta.canal === 'domicilio' && (
+            <div style={{ margin: '2px 0', fontWeight: 'bold' }}>
+              Domicilio{venta.domiciliarioNombre ? ` · ${venta.domiciliarioNombre}` : ''}
             </div>
           )}
           <div style={{ margin: '2px 0' }}>Atendió: {vendedorNombre}</div>
@@ -103,7 +111,9 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
             <div style={{ fontSize: '10px', color: '#555', margin: '1px 0' }}>{forma.referencia}</div>
           )}
           <Divisor />
-          {venta.mesaNombre ? (
+          {venta.canal === 'domicilio' ? (
+            <TotalesDomicilio total={venta.total} valor={venta.valorDomicilio ?? 0} />
+          ) : venta.mesaNombre ? (
             <TotalesMesa total={venta.total} propina={venta.propina ?? 0} />
           ) : (
             <div style={{ ...fila, fontWeight: 'bold', fontSize: '14px', margin: '4px 0' }}>
@@ -150,6 +160,27 @@ function TotalesMesa({ total, propina }: { total: number; propina: number }) {
       <div style={{ ...fila, fontWeight: 'bold', fontSize: '14px', margin: '4px 0' }}>
         <span>TOTAL A PAGAR</span>
         <span>{formatoCOP(total + propina)}</span>
+      </div>
+    </>
+  );
+}
+
+/** PRP-033: cierre del recibo de un domicilio. El valor del domicilio va aparte de los platos. */
+function TotalesDomicilio({ total, valor }: { total: number; valor: number }) {
+  const fila = { display: 'flex', justifyContent: 'space-between', margin: '2px 0' } as const;
+  return (
+    <>
+      <div style={fila}>
+        <span>Subtotal</span>
+        <span>{formatoCOP(total)}</span>
+      </div>
+      <div style={fila}>
+        <span>Domicilio</span>
+        <span>{formatoCOP(valor)}</span>
+      </div>
+      <div style={{ ...fila, fontWeight: 'bold', fontSize: '14px', margin: '4px 0' }}>
+        <span>TOTAL A PAGAR</span>
+        <span>{formatoCOP(total + valor)}</span>
       </div>
     </>
   );

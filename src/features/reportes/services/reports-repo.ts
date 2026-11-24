@@ -23,6 +23,11 @@ export interface ReporteVentas {
    * cobra por varios Nequi o varias cuentas: hay que poder cuadrar cada una.
    */
   porMetodo: { nombre: string; tipo: string; total: number; numVentas: number }[];
+  /**
+   * PRP-033: valor de los domicilios del periodo. El del negocio (domiciliario
+   * fijo) ya va dentro de `total` y de la utilidad; el de los externos no suma.
+   */
+  domicilios: { cantidad: number; delNegocio: number; deDomiciliarios: number };
 }
 
 export interface CategoriaGasto {
@@ -108,6 +113,7 @@ async function cargarFilas(desde: Date | null): Promise<FilasReporte> {
   const colsVenta = {
     id: sales.id, fecha: sales.fecha, total: sales.total, metodoPago: sales.metodoPago,
     metodoPagoId: sales.metodoPagoId, metodoTipo: sales.metodoTipo,
+    canal: sales.canal, valorDomicilio: sales.valorDomicilio, valorDomicilioDe: sales.valorDomicilioDe,
   };
   const colsLinea = {
     saleId: saleItems.saleId, productId: saleItems.productId, cantidad: saleItems.cantidad,

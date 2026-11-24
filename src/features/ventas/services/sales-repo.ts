@@ -8,6 +8,10 @@ import { exigirEntero, movimientoSiManejaStock } from '@/features/inventario/ser
 import { limpiarDetalle } from '@/features/restaurante/lib/opciones';
 import { sqlCerrarCuenta, sqlPropinaDeLaCuenta, type VentaDeMesa } from '@/features/restaurante/services/pedidos-sql';
 import type { TipoPago } from '@/features/negocio/services/payment-methods-repo';
+import {
+  sqlMarcarLiquidado,
+  sqlValorDomicilioDeLaVenta,
+} from '@/features/domicilios/services/domicilios-sql';
 
 export type MetodoPago = 'efectivo' | 'transferencia' | 'credito';
 
@@ -48,6 +52,21 @@ export interface NuevaVenta {
   items: ItemCarrito[];
   /** PRP-030: cobro de la cuenta de una mesa (propina aparte, fuera del total). */
   mesa?: VentaDeMesa;
+  /**
+   * PRP-033: liquidar un domicilio. Va CON `mesa` (su pedido se cierra igual que
+   * una mesa) y el valor del domicilio queda aparte del total, como la propina.
+   */
+  domicilio?: VentaDeDomicilio;
+}
+
+/** PRP-033: lo que la venta guarda del domicilio que liquida. */
+export interface VentaDeDomicilio {
+  domicilioId: string;
+  domiciliarioNombre: string | null;
+  /** Solo para el recibo: el guardado sale del domicilio liquidado (ver domicilios-sql 5c). */
+  valorDomicilio: number;
+  valorDomicilioDe: 'negocio' | 'domiciliario' | null;
+  metodoPagoId: string | null;
 }
 
 /** Lo que se devuelve tras cobrar, para imprimir el recibo. */
@@ -63,6 +82,22 @@ export interface VentaRegistrada {
   mesaNombre?: string | null;
   meseroNombre?: string | null;
   propina?: number;
+  /** PRP-033: solo en domicilios. El valor del domicilio NO está dentro de `total`. */
+  canal?: 'domicilio' | null;
+  domiciliarioNombre?: string | null;
+  valorDomicilio?: number;
+}
+
+/** PRP-033: columnas de la venta de un domicilio (el valor, solo si quedó liquidado por ESTA venta). */
+function camposDomicilio(d: VentaDeDomicilio, saleId: string) {
+  return {
+    canal: 'domicilio' as const,
+    domiciliarioNombre: d.domiciliarioNombre,
+    valorDomicilio: sqlValorDomicilioDeLaVenta(d.domicilioId, saleId),
+    valorDomicilioDe: d.valorDomicilioDe,
+    mesaNombre: null,
+    meseroNombre: null,
+  };
 }
 
 export interface Venta {
@@ -138,11 +173,13 @@ export async function registrarVenta(
   const total = calcularTotal(data.items);
   const saleId = newId();
   const mesa = data.mesa;
+  const dom = mesa ? data.domicilio : undefined;
 
   // Todo en una sola transacción: (cuenta de la mesa) + venta + líneas + stock
   // (+ crédito si es fiada). Si algo falla a medias, no se guarda nada (rollback en Rust).
   const queries: QueryConstruible[] = [
     ...(mesa ? sqlCerrarCuenta(mesa, saleId, fecha.getTime()) : []),
+    ...(dom ? [sqlMarcarLiquidado(dom.domicilioId, saleId, dom.metodoPagoId, fecha.getTime())] : []),
     db.insert(sales).values({
       id: saleId,
       // Numeración corrida asignada por la base dentro de la misma transacción.
@@ -160,6 +197,7 @@ export async function registrarVenta(
         meseroNombre: mesa.meseroNombre,
         propina: sqlPropinaDeLaCuenta(mesa.pedidoId, saleId, mesa.propina),
       }),
+      ...(dom && camposDomicilio(dom, saleId)),
     }),
     ...queriesDeLineas(saleId, data.items),
   ];
@@ -184,7 +222,8 @@ export async function registrarVenta(
     total,
     metodoPago: data.metodoPago,
     items: data.items,
-    ...(mesa && { mesaNombre: mesa.mesaNombre, meseroNombre: mesa.meseroNombre, propina: mesa.propina }),
+    ...(mesa && !dom && { mesaNombre: mesa.mesaNombre, meseroNombre: mesa.meseroNombre, propina: mesa.propina }),
+    ...(dom && { canal: 'domicilio' as const, domiciliarioNombre: dom.domiciliarioNombre, valorDomicilio: dom.valorDomicilio }),
   };
 }
 

@@ -129,6 +129,14 @@ export function ReportsView() {
             sufijo={reporte.ventas.credito > 0 ? 'pendiente de cobro' : undefined}
           />
           {vale('fiado', 'Fiado') && <Desglose formas={desglose('fiado')} />}
+          {/* PRP-033: el valor del domicilio de un fijo ya está en el total; el de externos no. */}
+          {reporte.ventas.domicilios.cantidad > 0 && (
+            <Fila
+              label="Domicilios (valor del negocio)"
+              valor={formatoCOP(reporte.ventas.domicilios.delNegocio)}
+              sufijo={`${reporte.ventas.domicilios.cantidad} domicilio(s) · externos ${formatoCOP(reporte.ventas.domicilios.deDomiciliarios)} aparte`}
+            />
+          )}
 
           <Seccion titulo="Ingresos (lo que entró a la caja)" />
           <Fila label="Ventas de contado" valor={formatoCOP(reporte.ingresos.contado)} />
