@@ -18,6 +18,7 @@ import { useAuthStore } from '@/features/auth/store/auth-store';
 import { useCartStore } from '../store/cart-store';
 import { VozBar } from '@/features/voz/voz-bar';
 import { ReceiptModal } from './receipt-modal';
+import { CustomerSearch } from '@/features/clientes/components/customer-search';
 import { CustomersManager } from '@/features/clientes/components/customers-manager';
 import {
   listarFormasDeCobro,
@@ -186,6 +187,8 @@ export function SalesView() {
 
   async function alEscanear(codigo: string) {
     const encontrado = await buscarPorCodigoBarras(codigo);
+    // El campo se limpia siempre: si no, el siguiente código del lector se pega al anterior.
+    setFiltro('');
     if (!encontrado) {
       setAviso(`No hay ningún producto con el código ${codigo}.`);
     } else if (encontrado.esInsumo) {
@@ -194,7 +197,6 @@ export function SalesView() {
       setAviso(`Hoy no hay "${encontrado.nombre}" (está apagado en la Carta de hoy).`);
     } else {
       agregar(encontrado);
-      setFiltro('');
     }
   }
 
@@ -315,18 +317,14 @@ export function SalesView() {
           <div className="mb-3">
             <label className="mb-1 block text-xs text-gray-400">Cliente (opcional)</label>
             <div className="flex gap-2">
-              <select
-                value={clienteId}
-                onChange={(e) => setClienteId(e.target.value)}
-                className="flex-1 rounded-xl bg-gray-800 px-3 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-green-500"
-              >
-                <option value="">Sin cliente</option>
-                {clientes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                  </option>
-                ))}
-              </select>
+              <div className="flex-1">
+                <CustomerSearch
+                  clientes={clientes}
+                  clienteId={clienteId}
+                  onSelect={setClienteId}
+                  onCreado={recargarClientes}
+                />
+              </div>
               <button
                 onClick={() => setGestionarClientes(true)}
                 className="rounded-xl bg-gray-800 px-3 text-sm text-gray-300 hover:bg-gray-700"
