@@ -22,12 +22,15 @@ import { sincronizarMeseros } from '@/features/restaurante/services/meseros-repo
 import { MesasView } from '@/features/restaurante/components/mesas-view';
 import { SalidaCocinaView } from '@/features/restaurante/components/salida-cocina-view';
 import { DomiciliosView } from '@/features/domicilios/components/domicilios-view';
+import { ControlesView } from '@/features/controles/components/controles-view';
+import { getDb } from '@/db';
+import { cloudLink } from '@/db/schema';
 import { useTipoNegocio } from '@/features/negocio/store/tipo-negocio-store';
 import { type EstadoLicencia } from '@/features/licencia/services/license-repo';
 import {
   ShoppingCart, History, FileText, CreditCard, Receipt, Wallet, Package,
   AlertTriangle, BarChart3, Activity, Users, Store, HardDrive, RefreshCcw,
-  Moon, Sun, Lock, LogOut, UtensilsCrossed, LayoutGrid, ChefHat, Bike, type LucideIcon,
+  Moon, Sun, Lock, LogOut, UtensilsCrossed, LayoutGrid, ChefHat, Bike, Cpu, type LucideIcon,
 } from 'lucide-react';
 import { Logo } from '@/shared/components/logo';
 import { alternarTema, temaGuardado, type Tema } from '@/shared/lib/tema';
@@ -42,6 +45,7 @@ type Vista =
   | 'gastos'
   | 'caja'
   | 'inventario'
+  | 'controles'
   | 'carta'
   | 'cocina'
   | 'mermas'
@@ -59,7 +63,7 @@ type Vista =
  * Historial, Caja, Respaldo y Nube no existen en la web; se eligieron por
  * cercania. Si alla se cambia un icono, cambiarlo aqui tambien.
  */
-const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean; soloRestaurante?: boolean }[] = [
+const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean; soloRestaurante?: boolean; soloControles?: boolean }[] = [
   // PRP-030 · Fase 3: en restaurante el cajero arranca aquí (plano de mesas).
   { id: 'mesas',        label: 'Mesas',        icon: LayoutGrid, soloRestaurante: true },
   // PRP-033: domicilios desde la caja (pedido, ticket, liquidar, cuadre).
@@ -71,6 +75,7 @@ const VISTAS: { id: Vista; label: string; icon: LucideIcon; soloAdmin?: boolean;
   { id: 'gastos',       label: 'Gastos',       icon: Receipt },
   { id: 'caja',         label: 'Caja',         icon: Wallet },
   { id: 'inventario',   label: 'Inventario',   icon: Package },
+  { id: 'controles',    label: 'Controles',    icon: Cpu, soloControles: true },
   // PRP-030: qué platos y opciones hay hoy. Solo restaurante y solo el dueño.
   { id: 'carta',        label: 'Carta de hoy', icon: UtensilsCrossed, soloAdmin: true, soloRestaurante: true },
   // PRP-030 f6: lo que sale de la bodega cada día (admin y vendedor).
@@ -93,6 +98,8 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   const esAdmin = vendedor?.rol === 'admin';
   const cargarTipo = useTipoNegocio((s) => s.cargar);
   const esRestaurante = useTipoNegocio((s) => s.tipo === 'restaurant');
+  // PRP-034: la pestaña Controles solo sale si la web tiene el módulo activo para la empresa.
+  const [controlesActivo, setControlesActivo] = useState(false);
   useAutoBloqueo();
 
   // PRP-030: en modo restaurante la caja abre en Mesas (una sola vez, al detectarlo).
@@ -109,6 +116,9 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
   // guardó en Negocio o lo que bajó de la web, sin reiniciar la caja).
   useEffect(() => {
     cargarTipo();
+    getDb().select({ a: cloudLink.controlesActivo }).from(cloudLink).limit(1)
+      .then((f) => setControlesActivo(f[0]?.a === true))
+      .catch(() => undefined);
   }, [vista, cargarTipo]);
 
   // PRP-030 f5: el servidor de meseros sigue al tipo de negocio (prende o apaga
@@ -136,7 +146,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
             </h1>
           </div>
           <nav className="flex flex-wrap gap-1">
-            {VISTAS.filter((v) => (!v.soloAdmin || esAdmin) && (!v.soloRestaurante || esRestaurante)).map(({ id, label, icon: Icon }) => (
+            {VISTAS.filter((v) => (!v.soloAdmin || esAdmin) && (!v.soloRestaurante || esRestaurante) && (!v.soloControles || controlesActivo)).map(({ id, label, icon: Icon }) => (
               <TabBtn key={id} activa={vista === id} icon={Icon} onClick={() => setVista(id)}>
                 {label}
               </TabBtn>
@@ -194,6 +204,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
         {vista === 'gastos' && <ExpensesView />}
         {vista === 'caja' && <CashView />}
         {vista === 'inventario' && <InventoryManager />}
+        {vista === 'controles' && controlesActivo && <ControlesView />}
         {vista === 'carta' && esAdmin && esRestaurante && <CartaHoyView />}
         {vista === 'cocina' && esRestaurante && <SalidaCocinaView />}
         {vista === 'mermas' && <WastageView />}

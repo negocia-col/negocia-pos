@@ -349,6 +349,8 @@ export const cloudLink = sqliteTable('cloud_link', {
   reciboMarca: text('recibo_marca'),
   /** PRP-029 · Fase 7: cursor de la bajada de fiados (0016). */
   bajadaFiados: integer('bajada_fiados').notNull().default(0),
+  /** PRP-034 (0025): la web dice si el módulo Controles está activo para esta empresa. */
+  controlesActivo: integer('controles_activo', { mode: 'boolean' }).notNull().default(false),
 });
 
 /**
@@ -533,4 +535,32 @@ export const domicilios = sqliteTable('domicilios', {
   anuladoAt: integer('anulado_at', { mode: 'timestamp_ms' }),
   cuadreId: text('cuadre_id').references(() => cuadresDomiciliario.id),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** PRP-034 (0025): equipos del cliente ("Samsung LCD 32"). Clave de negocio: nombreNorm. */
+export const equiposControl = sqliteTable('equipos_control', {
+  id: text('id').primaryKey(),
+  nombre: text('nombre').notNull(),
+  nombreNorm: text('nombre_norm').notNull().unique(),
+  marca: text('marca').notNull().default(''),
+  pendiente: integer('pendiente', { mode: 'boolean' }).notNull().default(true),
+});
+
+/** PRP-034: qué control (producto) sirve a qué equipo. base_* = lo que dijo la web. */
+export const controlEquipo = sqliteTable('control_equipo', {
+  productId: text('product_id').notNull().references(() => products.id),
+  equipoId: text('equipo_id').notNull().references(() => equiposControl.id),
+  baseSirvio: integer('base_sirvio').notNull().default(0),
+  baseFallo: integer('base_fallo').notNull().default(0),
+  pendiente: integer('pendiente', { mode: 'boolean' }).notNull().default(true),
+});
+
+/** PRP-034: cada "Le sirvió / No le sirvió" de esta caja. synced=false hasta que la web lo confirma. */
+export const controlIntentos = sqliteTable('control_intentos', {
+  id: text('id').primaryKey(),
+  productId: text('product_id').notNull().references(() => products.id),
+  equipoId: text('equipo_id').notNull().references(() => equiposControl.id),
+  sirvio: integer('sirvio', { mode: 'boolean' }).notNull(),
+  at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+  synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
