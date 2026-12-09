@@ -462,6 +462,12 @@ pub fn run() {
             sql: include_str!("../migrations/0025_controles.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 26,
+            description: "controles_fotos",
+            sql: include_str!("../migrations/0026_controles_fotos.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

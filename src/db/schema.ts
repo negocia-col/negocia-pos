@@ -564,3 +564,12 @@ export const controlIntentos = sqliteTable('control_intentos', {
   at: integer('at', { mode: 'timestamp_ms' }).notNull(),
   synced: integer('synced', { mode: 'boolean' }).notNull().default(false),
 });
+
+/** PRP-034 (0026): foto reducida (para verla sin internet) y precio mayorista de cada control. */
+export const controlProducto = sqliteTable('control_producto', {
+  productId: text('product_id').primaryKey().references(() => products.id),
+  imagenUrl: text('imagen_url'),
+  imagenData: text('imagen_data'),
+  imagenDe: text('imagen_de'),
+  mayorista: integer('mayorista').notNull().default(0),
+});

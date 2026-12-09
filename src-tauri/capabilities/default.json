@@ -15,7 +15,8 @@
     {
       "identifier": "http:default",
       "allow": [
-        { "url": "https://negocia-col.vercel.app/*" }
+        { "url": "https://negocia-col.vercel.app/*" },
+        { "url": "https://krvdgasbhvchdnjccyer.supabase.co/storage/v1/object/public/product-images/*" }
       ]
     }
   ]

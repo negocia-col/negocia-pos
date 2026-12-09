@@ -16,6 +16,8 @@ export interface RespuestaControles {
   equipos: EquipoSync[];
   enlaces: { product_id: string; equipo_norm: string; sirvio: number; fallo: number }[];
   aceptados: { enlaces: { product_id: string; equipo_norm: string }[]; intentos: string[]; equipos: string[] };
+  /** Foto (URL) y mayorista de cada control. Una web vieja no lo manda. */
+  productos: { id: string; imagen: string | null; mayorista: number }[];
   habilitado: boolean;
 }
 export interface Sentencia { sql: string; params: unknown[] }
@@ -43,6 +45,13 @@ export function leerRespuesta(v: unknown): RespuestaControles | null {
       intentos: lista(ac.intentos).filter(esTexto),
       equipos: lista(ac.equipos).filter(esTexto),
     },
+    productos: lista(r.productos).map(obj)
+      .filter((p) => esTexto(p.id))
+      .map((p) => ({
+        id: p.id as string,
+        imagen: esTexto(p.imagen) ? p.imagen : null,
+        mayorista: esEntero(p.mayorista) ? p.mayorista : 0,
+      })),
     habilitado: r.habilitado === true,
   };
 }
@@ -53,7 +62,7 @@ export function leerRespuesta(v: unknown): RespuestaControles | null {
  *  3. los enlaces ya confirmados se marcan "por revisar" (2); los que trae la web se
  *     reescriben con su contador y vuelven a 0; los que quedaron en 2 ya no existen
  *     en la web (los borraron allá) y se quitan. Los pendientes (1) no se tocan.
- *  4. intentos confirmados;  5. si el módulo está activo para la empresa.
+ *  4. intentos confirmados;  5. foto y mayorista de cada control;  6. si el módulo está activo para la empresa.
  */
 export function construirSentenciasRespuesta(r: RespuestaControles, nuevoId: () => string = newId): Sentencia[] {
   const s: Sentencia[] = [];
@@ -82,6 +91,20 @@ export function construirSentenciasRespuesta(r: RespuestaControles, nuevoId: () 
   for (const id of r.aceptados.intentos) {
     s.push({ sql: 'UPDATE control_intentos SET synced = 1 WHERE id = ?', params: [id] });
   }
+  for (const p of r.productos) {
+    s.push({
+      sql:
+        'INSERT INTO control_producto (product_id, imagen_url, mayorista) ' +
+        'SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM products WHERE id = ?) ' +
+        'ON CONFLICT (product_id) DO UPDATE SET imagen_url = excluded.imagen_url, mayorista = excluded.mayorista, ' +
+        'imagen_data = CASE WHEN excluded.imagen_url IS NULL THEN NULL ELSE imagen_data END',
+      params: [p.id, p.imagen, p.mayorista, p.id],
+    });
+  }
   s.push({ sql: 'UPDATE cloud_link SET controles_activo = ? WHERE id = 1', params: [r.habilitado ? 1 : 0] });
   return s;
 }
+
+/** Solo se descargan fotos del bucket de fotos de producto de la web (nunca un enlace cualquiera). */
+export const PREFIJO_FOTOS = 'https://krvdgasbhvchdnjccyer.supabase.co/storage/v1/object/public/product-images/';
+export const fotoPermitida = (url: string): boolean => url.startsWith(PREFIJO_FOTOS);

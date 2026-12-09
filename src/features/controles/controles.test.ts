@@ -37,7 +37,7 @@ vi.mock('@/db', async () => {
 });
 
 import { getDb, ejecutarTransaccion } from '@/db';
-import { products, cloudLink, controlEquipo, equiposControl, controlIntentos } from '@/db/schema';
+import { products, cloudLink, controlEquipo, equiposControl, controlIntentos, controlProducto } from '@/db/schema';
 import { sentencia } from '@/features/restaurante/services/pedidos-sql';
 import { buscarCompatibilidad, cargarControl, registrarResultado } from './services/controles-repo';
 import { construirSentenciasRespuesta, leerRespuesta } from './lib/sync-controles-lib';
@@ -123,11 +123,42 @@ describe('controles en la caja', () => {
     expect((await db.select().from(controlEquipo)).length).toBe(despues);
   });
 
+  test('foto y mayorista bajan de la web, se ven en la búsqueda y la foto se limpia si la web la quita', async () => {
+    const db = getDb();
+    await cargarControl({ productId: productoId, equipos: 'Samsung LCD 32' }); // vuelve a enlazar
+    const base = { equipos: [], enlaces: [], aceptados: { enlaces: [], intentos: [], equipos: [] }, habilitado: true };
+    await aplicar(leerRespuesta({ ...base, productos: [{ id: productoId, imagen: 'https://x/a.jpg', mayorista: 7000 }, { id: 'no-existe', imagen: null, mayorista: 1 }] }));
+    let c = (await buscarCompatibilidad('samsung lcd')).equipos[0].controles.find((x) => x.id === productoId)!;
+    expect(c.mayorista).toBe(7000);
+    expect(c.foto).toBeNull(); // aún no se descargó
+    // El producto que la caja no tiene se ignora (no rompe la transacción)
+    expect(await db.select().from(controlProducto).where(eq(controlProducto.productId, 'no-existe'))).toHaveLength(0);
+    // Se descargó la foto reducida
+    await db.update(controlProducto).set({ imagenData: 'data:image/jpeg;base64,AAA', imagenDe: 'https://x/a.jpg' }).where(eq(controlProducto.productId, productoId));
+    c = (await buscarCompatibilidad('samsung lcd')).equipos[0].controles.find((x) => x.id === productoId)!;
+    expect(c.foto).toBe('data:image/jpeg;base64,AAA');
+    // Misma foto de nuevo: se conserva lo descargado
+    await aplicar(leerRespuesta({ ...base, productos: [{ id: productoId, imagen: 'https://x/a.jpg', mayorista: 7500 }] }));
+    c = (await buscarCompatibilidad('samsung lcd')).equipos[0].controles.find((x) => x.id === productoId)!;
+    expect(c).toMatchObject({ foto: 'data:image/jpeg;base64,AAA', mayorista: 7500 });
+    // La web quitó la foto: se limpia
+    await aplicar(leerRespuesta({ ...base, productos: [{ id: productoId, imagen: null, mayorista: 7500 }] }));
+    c = (await buscarCompatibilidad('samsung lcd')).equipos[0].controles.find((x) => x.id === productoId)!;
+    expect(c.foto).toBeNull();
+  });
+
+  test('un control nuevo guarda precio de compra y de venta', async () => {
+    await cargarControl({ nombreNuevo: 'Control LG Magic', stock: 2, costo: 3000, precio: 9000, equipos: 'LG Smart' });
+    const [p] = await getDb().select().from(products).where(eq(products.nombre, 'Control LG Magic'));
+    expect(p).toMatchObject({ costo: 3000, precio: 9000, stock: 2 });
+  });
+
   test('leerRespuesta ignora filas rotas y rechaza lo que no es objeto', () => {
     expect(leerRespuesta(null)).toBeNull();
     const r = leerRespuesta({ equipos: [{ nombre: 5 }], enlaces: [{ product_id: 'x' }], aceptados: null })!;
     expect(r.equipos).toEqual([]);
     expect(r.enlaces).toEqual([]);
     expect(r.habilitado).toBe(false);
+    expect(r.productos).toEqual([]);
   });
 });
