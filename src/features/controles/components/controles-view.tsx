@@ -34,6 +34,10 @@ export function ControlesView() {
   );
 }
 
+const pesos = (n: number) => '$ ' + Math.round(n).toLocaleString('es-CO');
+const precios = (c: { precio: number; mayorista: number }) =>
+  `Minorista ${pesos(c.precio)}${c.mayorista > 0 ? ` · Mayorista ${pesos(c.mayorista)}` : ''}`;
+
 const campo = 'w-full rounded-xl bg-gray-800 px-3 py-2.5 text-sm text-white outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-green-500';
 
 function Buscador({ onAgregarEquipo }: { onAgregarEquipo: (t: string) => void }) {
@@ -88,7 +92,7 @@ function Buscador({ onAgregarEquipo }: { onAgregarEquipo: (t: string) => void })
           {res.controles.map((c) => (
             <div key={c.id} className="space-y-1.5 rounded-xl border border-gray-800 bg-gray-900 p-3">
               <p className="text-sm font-medium text-white">{c.nombre}</p>
-              <p className="text-xs text-gray-400">Stock: {c.stock}</p>
+              <p className="text-xs text-gray-400">Stock: {c.stock} · {precios(c)}</p>
               <div className="flex flex-wrap gap-1.5">
                 {c.equipos.map((e) => <span key={e.id} className="rounded-lg border border-gray-700 bg-gray-800 px-2 py-1 text-xs text-gray-200">{e.nombre}</span>)}
               </div>
@@ -119,12 +123,17 @@ function Tarjeta({ control }: { control: ControlEnEquipo }) {
 
   return (
     <div className="flex gap-3 rounded-xl border border-gray-800 bg-gray-900 p-3">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-gray-800 bg-gray-800"><Package size={20} className="text-gray-500" /></div>
+      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gray-800 bg-gray-800">
+        {control.foto
+          ? <img src={control.foto} alt="" className="h-full w-full object-cover" />
+          : <Package size={20} className="text-gray-500" />}
+      </div>
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="text-sm font-medium leading-snug text-white">{control.nombre}</p>
         <p className="text-xs text-gray-400">
           {control.stock > 0 ? `Stock: ${control.stock}` : <span className="text-red-400">Sin stock</span>} · sirvió {sirvio} · falló {fallo}
         </p>
+        <p className="text-xs text-gray-400">{precios(control)}</p>
         {control.tambienSirveA.length > 0 && (
           <p className="text-xs text-gray-500">También sirve a: {control.tambienSirveA.slice(0, 6).join(', ')}{control.tambienSirveA.length > 6 ? '…' : ''}</p>
         )}
@@ -145,6 +154,7 @@ function Carga({ equipoInicial }: { equipoInicial: string }) {
   const [elegido, setElegido] = useState<ProductoControl | null>(null);
   const [nombreNuevo, setNombreNuevo] = useState('');
   const [stock, setStock] = useState('');
+  const [costo, setCosto] = useState('');
   const [precio, setPrecio] = useState('');
   const [equipos, setEquipos] = useState(equipoInicial);
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -159,7 +169,7 @@ function Carga({ equipoInicial }: { equipoInicial: string }) {
   }, [busqueda, modo, elegido]);
 
   function limpiar() {
-    setElegido(null); setBusqueda(''); setOpciones([]); setNombreNuevo(''); setStock(''); setPrecio(''); setEquipos('');
+    setElegido(null); setBusqueda(''); setOpciones([]); setNombreNuevo(''); setStock(''); setCosto(''); setPrecio(''); setEquipos('');
     campoBusqueda.current?.focus();
   }
 
@@ -170,6 +180,7 @@ function Carga({ equipoInicial }: { equipoInicial: string }) {
         productId: modo === 'existente' ? elegido?.id : undefined,
         nombreNuevo: modo === 'nuevo' ? nombreNuevo : undefined,
         stock: modo === 'nuevo' && stock ? Number(stock) : undefined,
+        costo: modo === 'nuevo' && costo ? Number(costo) : undefined,
         precio: modo === 'nuevo' ? Number(precio || 0) : undefined,
         equipos,
       });
@@ -198,7 +209,10 @@ function Carga({ equipoInicial }: { equipoInicial: string }) {
           <label className="text-xs font-medium text-gray-400">1. ¿Cuál control?</label>
           {elegido ? (
             <div className="flex items-center justify-between rounded-xl border border-green-600 bg-gray-900 px-3 py-2.5">
-              <span className="flex items-center gap-2 text-sm text-white"><Package size={16} /> {elegido.nombre}</span>
+              <span className="min-w-0 text-sm text-white">
+                <span className="flex items-center gap-2"><Package size={16} /> {elegido.nombre}</span>
+                <span className="block text-xs text-gray-400">{precios(elegido)} · stock {elegido.stock}</span>
+              </span>
               <button onClick={() => { setElegido(null); setBusqueda(''); }} className="text-xs text-green-400">Cambiar</button>
             </div>
           ) : (
@@ -217,10 +231,12 @@ function Carga({ equipoInicial }: { equipoInicial: string }) {
         <div className="space-y-2">
           <label className="text-xs font-medium text-gray-400">1. Datos del control nuevo</label>
           <input value={nombreNuevo} onChange={(e) => setNombreNuevo(e.target.value)} placeholder="Nombre: Control Challenger RC-12" className={campo} />
-          <div className="grid grid-cols-2 gap-2">
-            <input value={stock} onChange={(e) => setStock(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Cuántos hay" className={campo} />
-            <input value={precio} onChange={(e) => setPrecio(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Precio de venta (obligatorio)" className={campo} />
+          <div className="grid grid-cols-3 gap-2">
+            <Numero etiqueta="Cuántos hay" valor={stock} onChange={setStock} />
+            <Numero etiqueta="Precio de compra" valor={costo} onChange={setCosto} />
+            <Numero etiqueta="Venta minorista (obligatorio)" valor={precio} onChange={setPrecio} />
           </div>
+          <p className="text-xs text-gray-500">El control queda en el Inventario; allí se editan precios y stock. El precio mayorista y la foto se ponen en la web.</p>
         </div>
       )}
       <div className="space-y-2">
@@ -232,5 +248,14 @@ function Carga({ equipoInicial }: { equipoInicial: string }) {
       </button>
       {mensaje && <p className={`text-sm ${mensaje.ok ? 'text-green-400' : 'text-red-400'}`}>{mensaje.texto}</p>}
     </div>
+  );
+}
+
+function Numero({ etiqueta, valor, onChange }: { etiqueta: string; valor: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block space-y-1">
+      <span className="text-xs text-gray-400">{etiqueta}</span>
+      <input value={valor} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="0" className={campo} />
+    </label>
   );
 }

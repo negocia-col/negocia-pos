@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, like, sql, type SQL } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion } from '@/db';
-import { products, equiposControl, controlEquipo, controlIntentos } from '@/db/schema';
+import { products, equiposControl, controlEquipo, controlIntentos, controlProducto } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
 import { sentencia } from '@/features/restaurante/services/pedidos-sql';
 import { crearProducto } from '@/features/inventario/services/products-repo';
@@ -16,7 +16,8 @@ import { parsearEquipos, tokens } from '../lib/normalizar';
 const CATEGORIA = 'Controles';
 const MAX_EQUIPOS_BUSQUEDA = 6;
 
-export interface ProductoControl { id: string; nombre: string; stock: number; precio: number }
+/** `foto` = data URL reducida (o null si la web no tiene foto o aún no se bajó); `mayorista` baja de la web. */
+export interface ProductoControl { id: string; nombre: string; stock: number; precio: number; mayorista: number; foto: string | null }
 export interface ControlEnEquipo extends ProductoControl {
   equipoId: string;
   sirvio: number;
@@ -64,9 +65,11 @@ export async function buscarCompatibilidad(texto: string): Promise<ResultadoBusq
     .limit(MAX_EQUIPOS_BUSQUEDA);
 
   const productos = await db
-    .selectDistinct({ id: products.id, nombre: products.nombre, stock: products.stock, precio: products.precio })
+    .selectDistinct({ id: products.id, nombre: products.nombre, stock: products.stock, precio: products.precio,
+      mayorista: controlProducto.mayorista, foto: controlProducto.imagenData })
     .from(products)
     .innerJoin(controlEquipo, eq(controlEquipo.productId, products.id))
+    .leftJoin(controlProducto, eq(controlProducto.productId, products.id))
     .where(and(eq(products.activo, true), ...palabras.map((p) => like(sql`lower(${products.nombre})`, `%${p}%`))))
     .limit(10);
 
@@ -77,9 +80,11 @@ export async function buscarCompatibilidad(texto: string): Promise<ResultadoBusq
           productId: controlEquipo.productId, equipoId: controlEquipo.equipoId,
           baseSirvio: controlEquipo.baseSirvio, baseFallo: controlEquipo.baseFallo,
           nombre: products.nombre, stock: products.stock, precio: products.precio, activo: products.activo,
+          mayorista: controlProducto.mayorista, foto: controlProducto.imagenData,
         })
         .from(controlEquipo)
         .innerJoin(products, eq(products.id, controlEquipo.productId))
+        .leftJoin(controlProducto, eq(controlProducto.productId, products.id))
         .where(inArray(controlEquipo.equipoId, idsEquipos))
     : [];
 
@@ -102,6 +107,7 @@ export async function buscarCompatibilidad(texto: string): Promise<ResultadoBusq
         const p = pend.get(clave(l)) ?? { s: 0, f: 0 };
         return {
           id: l.productId, nombre: l.nombre, stock: l.stock, precio: l.precio, equipoId: eq_.id,
+          mayorista: l.mayorista ?? 0, foto: l.foto ?? null,
           sirvio: l.baseSirvio + p.s, fallo: l.baseFallo + p.f,
           tambienSirveA: todosLosEquipos.filter((t) => t.productId === l.productId && t.equipoId !== eq_.id).map((t) => t.nombre),
         };
@@ -112,7 +118,7 @@ export async function buscarCompatibilidad(texto: string): Promise<ResultadoBusq
   return {
     equipos: secciones,
     controles: productos.map((p) => ({
-      id: p.id, nombre: p.nombre, stock: p.stock, precio: p.precio,
+      id: p.id, nombre: p.nombre, stock: p.stock, precio: p.precio, mayorista: p.mayorista ?? 0, foto: p.foto ?? null,
       equipos: todosLosEquipos.filter((t) => t.productId === p.id).map((t) => ({ id: t.equipoId, nombre: t.nombre })),
     })),
   };
@@ -123,18 +129,23 @@ export async function buscarProductosParaControl(texto: string): Promise<Product
   const palabras = tokens(texto).slice(0, 5);
   if (palabras.length === 0) return [];
   const filas = await getDb()
-    .select({ id: products.id, nombre: products.nombre, stock: products.stock, precio: products.precio })
+    .select({ id: products.id, nombre: products.nombre, stock: products.stock, precio: products.precio,
+      mayorista: controlProducto.mayorista, foto: controlProducto.imagenData })
     .from(products)
+    .leftJoin(controlProducto, eq(controlProducto.productId, products.id))
     .where(and(eq(products.activo, true), eq(products.esInsumo, false), ...palabras.map((p) => like(sql`lower(${products.nombre})`, `%${p}%`))))
     .orderBy(asc(products.nombre))
     .limit(12);
-  return filas;
+  return filas.map((f) => ({ ...f, mayorista: f.mayorista ?? 0, foto: f.foto ?? null }));
 }
 
 export interface DatosCarga {
   productId?: string;
   nombreNuevo?: string;
   stock?: number;
+  /** Precio de compra. */
+  costo?: number;
+  /** Venta minorista (obligatorio en un control nuevo: la caja no crea productos en $0). */
   precio?: number;
   equipos: string;
 }
@@ -158,7 +169,7 @@ export async function cargarControl(d: DatosCarga): Promise<{ enlacesNuevos: num
     const cats = await listarCategorias();
     const cat = cats.find((c) => c.nombre.toLowerCase() === CATEGORIA.toLowerCase()) ?? (await crearCategoria(CATEGORIA));
     productId = await crearProducto({
-      nombre, categoriaId: cat.id, costo: 0, precio: Math.max(0, d.precio ?? 0), stock: Math.max(0, d.stock ?? 0), stockMin: 0,
+      nombre, categoriaId: cat.id, costo: Math.max(0, d.costo ?? 0), precio: Math.max(0, d.precio ?? 0), stock: Math.max(0, d.stock ?? 0), stockMin: 0,
     });
   }
 
