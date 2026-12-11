@@ -25,7 +25,7 @@ import {
   type FormaDeCobro,
 } from '@/features/negocio/services/payment-methods-repo';
 import { CartRow, ProductoCard } from './cart-items';
-import { listarFotosProductos } from '../services/fotos-productos';
+import { useFotosProductos } from '../lib/use-fotos-productos';
 import { useEsRestaurante } from '@/features/negocio/store/tipo-negocio-store';
 import { gruposPorProducto } from '@/features/restaurante/services/opciones-repo';
 import { SelectorOpciones } from '@/features/restaurante/components/selector-opciones';
@@ -73,7 +73,7 @@ export function SalesView() {
   const esRestaurante = useEsRestaurante();
   const [grupos, setGrupos] = useState<Map<string, GrupoOpciones[]>>(new Map());
   const [eligiendo, setEligiendo] = useState<Eligiendo | null>(null);
-  const [fotos, setFotos] = useState<Map<string, string>>(new Map());
+  const fotos = useFotosProductos();
 
   async function recargarFormas() {
     setFormas(await listarFormasDeCobro(true));
@@ -82,8 +82,6 @@ export function SalesView() {
   async function recargarProductos() {
     // PRP-030 f6: los insumos de cocina no se venden (ni al buscar ni por voz).
     setProductos(soloVendibles(await listarProductos()));
-    // Miniaturas del carrito: si falla la lectura, el carrito sigue funcionando sin fotos.
-    listarFotosProductos().then(setFotos, () => undefined);
   }
   async function recargarClientes() {
     setClientes(await listarClientes());
