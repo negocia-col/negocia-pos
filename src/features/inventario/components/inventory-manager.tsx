@@ -1,4 +1,4 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, LayoutGrid, List } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   listarProductos,
@@ -16,6 +16,24 @@ import { CategoriesManager } from './categories-manager';
 import { SuppliersManager } from './suppliers-manager';
 import { useEsRestaurante } from '@/features/negocio/store/tipo-negocio-store';
 import { costoPorUnidad, formatoCantidad } from '../lib/unidades';
+import { useFotosProductos } from '@/features/ventas/lib/use-fotos-productos';
+import { InventoryMinis, NOMBRE_TAMANO, type TamanoMini } from './inventory-minis';
+
+type Vista = 'lista' | 'minis';
+const CLAVE_VISTA = 'inventario-vista';
+
+/** La vista y el tamaño que dejó el usuario la última vez (sobreviven al cerrar el programa). */
+function leerVista(): { vista: Vista; tamano: TamanoMini } {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLAVE_VISTA) ?? '{}') as Partial<{ vista: Vista; tamano: TamanoMini }>;
+    return {
+      vista: v.vista === 'minis' ? 'minis' : 'lista',
+      tamano: v.tamano === 'pequena' || v.tamano === 'grande' ? v.tamano : 'mediana',
+    };
+  } catch {
+    return { vista: 'lista', tamano: 'mediana' };
+  }
+}
 
 type Edicion = Producto | 'nuevo' | null;
 
@@ -35,6 +53,18 @@ export function InventoryManager() {
   const esRestaurante = useEsRestaurante();
   const [pestana, setPestana] = useState<'carta' | 'insumos'>('carta');
   const verInsumos = esRestaurante && pestana === 'insumos';
+  const [{ vista, tamano }, setPrefs] = useState(leerVista);
+  const fotos = useFotosProductos();
+
+  function cambiarVista(sig: Partial<{ vista: Vista; tamano: TamanoMini }>) {
+    const nuevo = { vista, tamano, ...sig };
+    setPrefs(nuevo);
+    try {
+      localStorage.setItem(CLAVE_VISTA, JSON.stringify(nuevo));
+    } catch {
+      // sin almacenamiento: se usa solo en esta sesión
+    }
+  }
 
   async function recargar() {
     const [p, c, s] = await Promise.all([
@@ -95,7 +125,7 @@ export function InventoryManager() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl p-6">
+    <div className={`mx-auto p-6 ${vista === 'minis' ? 'max-w-6xl' : 'max-w-4xl'}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-white">Inventario</h2>
         <div className="flex items-center gap-2">
@@ -165,7 +195,38 @@ export function InventoryManager() {
         <FiltroChip activo={soloStockBajo} onClick={() => setSoloStockBajo(true)} alerta={bajoStock > 0}>
           <AlertTriangle size={14} className="inline" /> Bajo stock ({bajoStock})
         </FiltroChip>
-        <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-gray-400">
+        <div className="ml-auto flex items-center gap-2">
+          {vista === 'minis' && (
+            <div className="flex overflow-hidden rounded-lg border border-gray-800" title="Tamaño de las miniaturas">
+              {(['pequena', 'mediana', 'grande'] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => cambiarVista({ tamano: t })}
+                  className={`px-2.5 py-1.5 text-xs ${tamano === t ? 'bg-gray-700 text-white' : 'bg-gray-900 text-gray-400 hover:text-white'}`}
+                >
+                  {NOMBRE_TAMANO[t]}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex overflow-hidden rounded-lg border border-gray-800">
+            <button
+              onClick={() => cambiarVista({ vista: 'lista' })}
+              title="Ver en lista"
+              className={`px-2.5 py-1.5 ${vista === 'lista' ? 'bg-gray-700 text-white' : 'bg-gray-900 text-gray-400 hover:text-white'}`}
+            >
+              <List size={15} />
+            </button>
+            <button
+              onClick={() => cambiarVista({ vista: 'minis' })}
+              title="Ver en miniaturas"
+              className={`px-2.5 py-1.5 ${vista === 'minis' ? 'bg-gray-700 text-white' : 'bg-gray-900 text-gray-400 hover:text-white'}`}
+            >
+              <LayoutGrid size={15} />
+            </button>
+          </div>
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-gray-400">
           <input
             type="checkbox"
             checked={verInactivos}
@@ -184,6 +245,15 @@ export function InventoryManager() {
               : 'Aún no hay productos. Crea el primero o escanea un código.'
             : 'Ningún producto coincide con el filtro.'}
         </p>
+      ) : vista === 'minis' ? (
+        <InventoryMinis
+          productos={visibles}
+          fotos={fotos}
+          tamano={tamano}
+          resaltado={resaltado}
+          onEditar={setEditando}
+          onActivar={(p) => (p.activo ? desactivarProducto(p.id) : reactivarProducto(p.id)).then(recargar)}
+        />
       ) : (
         <div className="overflow-hidden rounded-xl border border-gray-800">
           <table className="w-full text-sm">
