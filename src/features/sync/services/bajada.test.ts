@@ -47,7 +47,7 @@ vi.mock('@/db', async () => {
 });
 
 import { getDb } from '@/db';
-import { cloudLink, customers, movimientosWeb, paymentMethods, products } from '@/db/schema';
+import { cloudLink, customers, movimientosWeb, paymentMethods, products, productoFoto } from '@/db/schema';
 import {
   crearProducto, editarProducto, listarProductos, buscarPorCodigoBarras,
 } from '@/features/inventario/services/products-repo';
@@ -189,5 +189,23 @@ describe('bajada: lo de la web llega a la caja', () => {
     const g = lote.products.find((x) => x.id === WEB_NUEVO);
     expect(g?.catalogoAt).toBeInstanceOf(Date);
     expect(JSON.parse(JSON.stringify(g)).catalogoAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  test('la foto del producto baja como URL: la web vieja no la toca, null la borra', async () => {
+    const url = 'https://krvdgasbhvchdnjccyer.supabase.co/storage/v1/object/public/product-images/a.jpg';
+    const foto = async () =>
+      (await getDb().select().from(productoFoto).where(eq(productoFoto.productId, WEB_NUEVO)))[0];
+    await aplicarPagina(pagina({ productos: [productoWeb(WEB_NUEVO, { nombre: 'Galletas', codigo: '880001', imagen: url })] }));
+    expect((await foto()).imagenUrl).toBe(url);
+    // Ya descargada (la baja otro proceso): una web vieja que no manda `imagen` no la pierde.
+    await getDb().update(productoFoto).set({ imagenData: 'data:image/jpeg;base64,AAA', imagenDe: url })
+      .where(eq(productoFoto.productId, WEB_NUEVO));
+    await aplicarPagina(pagina({ productos: [productoWeb(WEB_NUEVO, { nombre: 'Galletas', codigo: '880001', catalogo_at: new Date(Date.now() + 60_000).toISOString() })] }));
+    expect((await foto()).imagenData).toBe('data:image/jpeg;base64,AAA');
+    // La web le quitó la foto: se borra también la copia.
+    await aplicarPagina(pagina({ productos: [productoWeb(WEB_NUEVO, { nombre: 'Galletas', codigo: '880001', imagen: null, catalogo_at: new Date(Date.now() + 120_000).toISOString() })] }));
+    const f = await foto();
+    expect(f.imagenUrl).toBeNull();
+    expect(f.imagenData).toBeNull();
   });
 });

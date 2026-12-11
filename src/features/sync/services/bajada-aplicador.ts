@@ -47,6 +47,11 @@ export interface ProductoWeb {
   es_insumo?: boolean;
   /** PRP-030 f7: unidad del insumo. Si no viene o no es válida, la caja deja la suya (o 'und'). */
   unidad?: string;
+  /**
+   * Foto del producto (URL del bucket de la web). null = sin foto. undefined = web vieja que no
+   * la manda: la caja no toca la foto que ya tenía.
+   */
+  imagen?: string | null;
 }
 export interface CategoriaWeb { id: string; nombre: string; catalogo_at: string }
 export interface ProveedorWeb {
@@ -195,14 +200,29 @@ const esInsumo = (p: ProductoWeb): number | null => (typeof p.es_insumo === 'boo
 /** Unidad de la web si es una de las 5; si no, null (la caja conserva la suya). */
 const unidadWeb = (p: ProductoWeb): Unidad | null => (esUnidad(p.unidad) ? p.unidad : null);
 
+/** La foto del producto: se guarda la URL; la descarga la hace aparte la sincronización. */
+function fotoDe(p: ProductoWeb): QueryConstruible[] {
+  if (p.variantes || p.imagen === undefined) return [];
+  const url = typeof p.imagen === 'string' && p.imagen ? p.imagen : null;
+  return [
+    crudo(
+      'INSERT INTO producto_foto (product_id, imagen_url) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM products WHERE id = ?) ' +
+        // Sin foto en la web: se borra también la copia. Con otra URL se conserva la vieja hasta bajar la nueva.
+        'ON CONFLICT (product_id) DO UPDATE SET imagen_url = excluded.imagen_url, ' +
+        'imagen_data = CASE WHEN excluded.imagen_url IS NULL THEN NULL ELSE imagen_data END',
+      [p.id, url, p.id]
+    ),
+  ];
+}
+
 function productos(filas: ProductoWeb[]): QueryConstruible[] {
   const ahora = Math.floor(Date.now() / 1000);
-  return filas.map((p) => {
+  return filas.flatMap((p) => {
     if (p.variantes) {
       // Con tallas/colores: la caja no lo vende. Si ya estaba, sale de la venta.
-      return crudo('UPDATE products SET activo = 0 WHERE id = ?', [p.id]);
+      return [crudo('UPDATE products SET activo = 0 WHERE id = ?', [p.id])];
     }
-    return crudo(
+    return [crudo(
       'INSERT INTO products (id, codigo_barras, nombre, categoria_id, proveedor_id, costo, precio, stock, stock_min, ' +
         'activo, created_at, synced, catalogo_at, maneja_stock, es_insumo, unidad) VALUES (?, ?, ?, ' +
         '(SELECT id FROM categories WHERE id = ?), (SELECT id FROM suppliers WHERE id = ?), ?, ?, ?, ?, ?, ?, 1, ?, ' +
@@ -227,7 +247,7 @@ function productos(filas: ProductoWeb[]): QueryConstruible[] {
         esInsumo(p), manejaStock(p), esInsumo(p), unidadWeb(p),
         esInsumo(p), manejaStock(p), esInsumo(p), unidadWeb(p),
       ]
-    );
+    ), ...fotoDe(p)];
   });
 }
 
