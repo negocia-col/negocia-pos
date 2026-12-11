@@ -30,6 +30,7 @@ import { procesarAbonosRechazados, type AbonoRechazado } from './sync-rescate-fi
 import { guardarErrorSync, borrarErrorSync, MENSAJE_NO_CONECTADA } from '../lib/estado-sync';
 import { bajarCambios, BajadaNoDisponible } from './sync-bajada';
 import { sincronizarControles } from '@/features/controles/services/sync-controles';
+import { bajarFotosProductos } from '@/features/ventas/services/fotos-productos';
 import { SinConexion } from '../lib/sin-conexion';
 import type { ProgresoSync } from '../lib/politica-sync';
 
@@ -323,6 +324,8 @@ async function ejecutarSincronizacion(op: OpcionesSync): Promise<ResultadoSync> 
     const bajada = await bajar(cred.serviceToken, op);
     // PRP-034: controles remoto (un paso aparte; si falla no daña la sincronización de ventas).
     await sincronizarControles(cred.serviceToken);
+    // Miniaturas del carrito: baja unas pocas por vuelta; nunca rompe la sincronización.
+    await bajarFotosProductos();
     // Fase 5: "última sincronización exitosa", aunque no hubiera nada nuevo
     // (es lo que dice "Al día hace 3 min").
     await marcarUltimaSync(new Date());

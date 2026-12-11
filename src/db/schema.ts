@@ -573,3 +573,11 @@ export const controlProducto = sqliteTable('control_producto', {
   imagenDe: text('imagen_de'),
   mayorista: integer('mayorista').notNull().default(0),
 });
+
+/** 0027: foto reducida de cada producto (miniatura del carrito), la misma idea que controlProducto. */
+export const productoFoto = sqliteTable('producto_foto', {
+  productId: text('product_id').primaryKey().references(() => products.id),
+  imagenUrl: text('imagen_url'),
+  imagenData: text('imagen_data'),
+  imagenDe: text('imagen_de'),
+});
