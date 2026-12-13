@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  cruzar, fraseDelAviso, leerRespuestaPagos, montoDeVenta, nombreCorto, saldoDe, sugerirVentas,
+  cruzar, cruzarEnPartes, mismoRemitente, fraseDelAviso, leerRespuestaPagos, montoDeVenta, nombreCorto, saldoDe, sugerirVentas,
   type DomicilioCandidato, type PagoPendiente, type VentaCandidata,
 } from './cruce-pagos';
 
@@ -198,5 +198,53 @@ describe('respuesta de la web', () => {
   test('sin cursor válido se conserva el anterior', () => {
     expect(leerRespuestaPagos({ pagos: [] }, 7).cursor).toBe(7);
     expect(leerRespuestaPagos(null, 7)).toEqual({ pagos: [], cursor: 7 });
+  });
+});
+
+describe('venta pagada en partes por la misma persona', () => {
+  const YO = 'YOJHAN GONZALO CASTRO SANCHEZ';
+  const v1000 = venta({ monto: 1000 });
+  const p700 = pago({ id: 'p700', monto: 700, remitente: YO, recibidoEn: AHORA - MIN });
+  const p300 = pago({ id: 'p300', monto: 300, remitente: 'Yojhan  Gonzalo Castro Sánchez', recibidoEn: AHORA });
+
+  test('$700 + $300 de la misma persona completan la venta de $1.000', () => {
+    expect(cruzarEnPartes([p700, p300], [v1000], AHORA)).toEqual([{ pagoIds: ['p700', 'p300'], ventaId: 'v1' }]);
+  });
+
+  test('un solo pago menor no se asigna', () => {
+    expect(cruzarEnPartes([p700], [v1000], AHORA)).toEqual([]);
+  });
+
+  test('de dos personas distintas, o sin nombre, nunca se juntan', () => {
+    expect(cruzarEnPartes([p700, { ...p300, remitente: 'Ana Ruiz' }], [v1000], AHORA)).toEqual([]);
+    expect(cruzarEnPartes([{ ...p700, remitente: null }, { ...p300, remitente: null }], [v1000], AHORA)).toEqual([]);
+  });
+
+  test('si no suman exacto, o hay un tercer pago en la ventana → bandeja', () => {
+    expect(cruzarEnPartes([p700, { ...p300, monto: 299 }], [v1000], AHORA)).toEqual([]);
+    const p100 = pago({ id: 'p100', monto: 100, remitente: YO, recibidoEn: AHORA - 2 * MIN });
+    expect(cruzarEnPartes([p700, p300, p100], [v1000], AHORA)).toEqual([]);
+  });
+
+  test('un pago viejo de la misma persona fuera de la ventana no estorba', () => {
+    const viejo = pago({ id: 'viejo', monto: 100, remitente: YO, recibidoEn: AHORA - 40 * MIN });
+    expect(cruzarEnPartes([p700, p300, viejo], [v1000], AHORA)).toEqual([{ pagoIds: ['p700', 'p300'], ventaId: 'v1' }]);
+  });
+
+  test('dos ventas de $1.000 esperando, otra forma o venta vieja → bandeja', () => {
+    expect(cruzarEnPartes([p700, p300], [v1000, venta({ id: 'v2', monto: 1000, fecha: AHORA - 4 * MIN })], AHORA)).toEqual([]);
+    expect(cruzarEnPartes([p700, p300], [venta({ monto: 1000, formaPosId: NEQUI })], AHORA)).toEqual([]);
+    expect(cruzarEnPartes([p700, p300], [venta({ monto: 1000, fecha: AHORA - 16 * MIN })], AHORA)).toEqual([]);
+  });
+
+  test('cuenta lo ya abonado: $1.000 con $200 asignados se completa con $500 + $300', () => {
+    const abonada = venta({ monto: 1000, pagado: 200, ultimoAbono: AHORA - 3 * MIN });
+    expect(cruzarEnPartes([{ ...p700, id: 'p500', monto: 500 }, p300], [abonada], AHORA))
+      .toEqual([{ pagoIds: ['p500', 'p300'], ventaId: 'v1' }]);
+  });
+
+  test('mismoRemitente ignora mayúsculas, tildes y espacios', () => {
+    expect(mismoRemitente('  José   PÉREZ ')).toBe('jose perez');
+    expect(mismoRemitente(null)).toBe('');
   });
 });

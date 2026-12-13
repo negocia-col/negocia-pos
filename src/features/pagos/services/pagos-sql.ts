@@ -73,6 +73,28 @@ export const sqlAsignarVenta = (pagoId: string, ventaId: string, por: 'auto' | '
     [ventaId, por, pagoId, por, ventaId, ventaId, ventaId, ventaId]
   );
 
+/**
+ * Asigna JUNTOS los pagos en partes de una misma persona (todos o ninguno, en
+ * UNA sentencia). Las condiciones no dependen del orden en que SQLite recorre
+ * las filas: el saldo se calcula SIN los pagos del grupo, y el conteo acepta un
+ * pago del grupo que esta misma sentencia ya pegó a la venta.
+ */
+export const sqlAsignarEnPartes = (pagoIds: string[], ventaId: string): QueryConstruible => {
+  const ids = pagoIds.map(() => '?').join(', ');
+  return sentencia(
+    `UPDATE pagos_recibidos SET venta_id = ?, asignado_por = 'auto', asignado_subido = 0, sin_venta = 0
+     WHERE id IN (${ids}) AND venta_id IS NULL AND sin_venta = 0
+       AND (SELECT COUNT(*) FROM pagos_recibidos g
+             WHERE g.id IN (${ids}) AND (g.venta_id IS NULL OR g.venta_id = ?) AND g.sin_venta = 0
+               AND g.forma_pos_id = (SELECT s.metodo_pago_id FROM sales s WHERE s.id = ?)
+               AND NOT EXISTS (SELECT 1 FROM domicilios d WHERE d.pago_id = g.id)) = ?
+       AND ROUND(((SELECT s.total + s.propina + s.valor_domicilio FROM sales s WHERE s.id = ?)
+             - COALESCE((SELECT SUM(o.monto) FROM pagos_recibidos o WHERE o.venta_id = ? AND o.id NOT IN (${ids})), 0)) * 100)
+         = ROUND((SELECT SUM(g.monto) FROM pagos_recibidos g WHERE g.id IN (${ids})) * 100)`,
+    [ventaId, ...pagoIds, ...pagoIds, ventaId, ventaId, pagoIds.length, ventaId, ventaId, ...pagoIds, ...pagoIds]
+  );
+};
+
 /** El domicilio confirmado con un pago ya se liquidó: su venta queda con ese pago. */
 const VENTA_DEL_DOMICILIO = `(SELECT pe.venta_id FROM domicilios d JOIN pedidos pe ON pe.id = d.pedido_id
   WHERE d.pago_id = pagos_recibidos.id AND pe.estado = 'cobrado')`;
