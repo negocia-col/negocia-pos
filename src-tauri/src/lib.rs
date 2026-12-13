@@ -474,6 +474,12 @@ pub fn run() {
             sql: include_str!("../migrations/0027_producto_foto.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 28,
+            description: "pagos_recibidos",
+            sql: include_str!("../migrations/0028_pagos_recibidos.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()

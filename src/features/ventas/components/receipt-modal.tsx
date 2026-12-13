@@ -2,6 +2,7 @@ import { Check, Printer } from 'lucide-react';
 import type { VentaRegistrada } from '../services/sales-repo';
 import { formatoCOP, fechaHora, numeroVenta } from '@/shared/lib/format';
 import { useSerieCaja } from '@/features/sync/hooks/use-serie-caja';
+import { EsperaTransferencia } from '@/features/pagos/components/espera-transferencia';
 import {
   Divisor,
   EncabezadoRecibo,
@@ -124,6 +125,9 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
           <Divisor />
           <PieRecibo formato={formato} />
         </div>
+
+        {/* PRP-032: fuera del recibo impreso. "Esperando transferencia de $Y" hasta que llegue. */}
+        <EsperaTransferencia ventaId={venta.id} />
 
         <div className="mt-4 flex gap-2">
           <button

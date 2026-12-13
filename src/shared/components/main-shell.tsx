@@ -23,6 +23,9 @@ import { MesasView } from '@/features/restaurante/components/mesas-view';
 import { SalidaCocinaView } from '@/features/restaurante/components/salida-cocina-view';
 import { DomiciliosView } from '@/features/domicilios/components/domicilios-view';
 import { ControlesView } from '@/features/controles/components/controles-view';
+import { BotonPagos } from '@/features/pagos/components/boton-pagos';
+import { BandejaPagos } from '@/features/pagos/components/bandeja-pagos';
+import { AvisosPagos } from '@/features/pagos/components/avisos-pagos';
 import { getDb } from '@/db';
 import { cloudLink } from '@/db/schema';
 import { useTipoNegocio } from '@/features/negocio/store/tipo-negocio-store';
@@ -154,6 +157,7 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
           </nav>
         </div>
         <div className="flex shrink-0 items-center gap-3">
+          <BotonPagos />
           <SyncIndicator onAbrir={esAdmin ? () => setVista('nube') : undefined} />
           {licencia?.tipo === 'prueba' && (
             <button
@@ -215,6 +219,9 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
         {vista === 'respaldo' && esAdmin && <BackupView />}
         {vista === 'nube' && esAdmin && <SyncView />}
       </main>
+      {/* PRP-032: pagos recibidos por transferencia (aviso flotante y bandeja). */}
+      <AvisosPagos />
+      <BandejaPagos />
     </div>
   );
 }
