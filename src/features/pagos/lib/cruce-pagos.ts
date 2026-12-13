@@ -35,6 +35,8 @@ export interface PagoPendiente {
   formaPosId: string | null;
   /** ms */
   recibidoEn: number;
+  /** Quién lo mandó (como lo escribe el banco). Sirve para juntar pagos en partes. */
+  remitente?: string | null;
 }
 
 export interface VentaCandidata {
@@ -109,6 +111,50 @@ export function domicilioSirve(p: PagoPendiente, d: DomicilioCandidato, ahora: n
     // Una plata que llegó mucho antes de tomar el pedido no es de ese pedido.
     p.recibidoEn >= d.creadoEn - VENTANA_VENTA_MS
   );
+}
+
+/** "YOJHAN  Gonzalo Castro Sánchez" → "yojhan gonzalo castro sanchez". Vacío = no se sabe quién. */
+export function mismoRemitente(r: string | null | undefined): string {
+  return (r ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export interface CruceEnPartes {
+  pagoIds: string[];
+  ventaId: string;
+}
+
+/**
+ * Una venta pagada EN PARTES por la misma persona (p. ej. $700 y luego $300 por
+ * una venta de $1.000). Igual que en la web (negocia · pagos-web/lib/cruce-pagos.ts).
+ * Se asigna sola SOLO si:
+ *  - ningún pago suelto la completa (eso lo resuelve `cruzar`);
+ *  - los pagos sin asignar de ESA persona (mismo nombre del banco, misma forma
+ *    de cobro) dentro de la ventana de la venta son 2 o más y suman EXACTO su saldo;
+ *  - ninguna otra persona la completa, y ninguno de esos pagos completa otra venta.
+ * Se juntan TODOS los pagos de esa persona en la ventana, no "los que sumen":
+ * nunca se escoge una combinación al azar. Los domicilios no entran.
+ */
+export function cruzarEnPartes(pagos: PagoPendiente[], ventas: VentaCandidata[], ahora: number): CruceEnPartes[] {
+  const candidatos: { venta: VentaCandidata; grupo: PagoPendiente[] }[] = [];
+  for (const v of ventas) {
+    const desde = referenciaDe(v);
+    if (v.formaPosId === null || saldoDe(v) <= 0 || desde < ahora - VENTANA_VENTA_MS || v.fecha > ahora + HOLGURA_RELOJ_MS) continue;
+    if (pagos.some((p) => ventaSirve(p, v, ahora))) continue;
+    const porPersona = new Map<string, PagoPendiente[]>();
+    for (const p of pagos) {
+      const quien = mismoRemitente(p.remitente);
+      if (!quien || p.formaPosId !== v.formaPosId || Math.abs(p.recibidoEn - desde) > VENTANA_VENTA_MS) continue;
+      porPersona.set(quien, [...(porPersona.get(quien) ?? []), p]);
+    }
+    const completan = [...porPersona.values()].filter((g) =>
+      g.length >= 2 && mismoMonto(g.reduce((a, p) => a + p.monto, 0), saldoDe(v)));
+    if (completan.length === 1) candidatos.push({ venta: v, grupo: completan[0] });
+  }
+  const veces = new Map<string, number>();
+  for (const c of candidatos) for (const p of c.grupo) veces.set(p.id, (veces.get(p.id) ?? 0) + 1);
+  return candidatos
+    .filter((c) => c.grupo.every((p) => veces.get(p.id) === 1))
+    .map((c) => ({ pagoIds: c.grupo.map((p) => p.id), ventaId: c.venta.id }));
 }
 
 /**

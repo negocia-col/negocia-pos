@@ -1,15 +1,15 @@
 // PRP-032 · Fase 5b: el cruce de los pagos recibidos con ventas y domicilios,
 // contra la base. La regla está en lib/cruce-pagos.ts (pura, con pruebas); el
 // SQL en pagos-sql.ts. Aquí solo se leen las candidatas y se aplica.
-import { and, eq, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion } from '@/db';
 import { pagosRecibidos, sales } from '@/db/schema';
 import { confirmarTransferencia, listarDomicilios } from '@/features/domicilios/services/domicilios-repo';
 import {
-  VENTANA_DOMICILIO_MS, VENTANA_VENTA_MS, cruzar, montoDeVenta,
+  VENTANA_DOMICILIO_MS, VENTANA_VENTA_MS, cruzar, cruzarEnPartes, montoDeVenta,
   type Cruce, type DomicilioCandidato, type PagoPendiente, type VentaCandidata,
 } from '../lib/cruce-pagos';
-import { sqlAsignarVenta, sqlEnlazarDomiciliosLiquidados, sqlMarcarAnunciado, sqlMarcarSinVenta } from './pagos-sql';
+import { sqlAsignarEnPartes, sqlAsignarVenta, sqlEnlazarDomiciliosLiquidados, sqlMarcarAnunciado, sqlMarcarSinVenta } from './pagos-sql';
 
 // Dentro de una subconsulta en la LISTA de columnas, drizzle escribe la columna
 // sin tabla ("id"), y SQLite la toma de la subconsulta: siempre con tabla, a mano.
@@ -23,7 +23,10 @@ const confirmoUnDomicilio = sql`EXISTS (SELECT 1 FROM domicilios d WHERE d.pago_
 /** Pagos sin venta, sin "sin venta" y sin domicilio, desde `desde` (ms). */
 export async function pagosSueltos(desde: number): Promise<PagoPendiente[]> {
   const filas = await getDb()
-    .select({ id: pagosRecibidos.id, monto: pagosRecibidos.monto, formaPosId: pagosRecibidos.formaPosId, recibidoEn: pagosRecibidos.recibidoEn })
+    .select({
+      id: pagosRecibidos.id, monto: pagosRecibidos.monto, formaPosId: pagosRecibidos.formaPosId,
+      recibidoEn: pagosRecibidos.recibidoEn, remitente: pagosRecibidos.remitente,
+    })
     .from(pagosRecibidos)
     .where(and(
       isNull(pagosRecibidos.ventaId), eq(pagosRecibidos.sinVenta, false),
@@ -75,6 +78,8 @@ async function domiciliosEsperandoPago(desde: number): Promise<DomicilioCandidat
 export interface Asignacion {
   pagoId: string;
   destino: Cruce['destino'];
+  /** Quedó junto con otro(s) pago(s) de la misma persona para completar la venta. */
+  enPartes?: boolean;
 }
 
 async function aplicar(c: Cruce): Promise<boolean> {
@@ -108,6 +113,18 @@ export async function correrCruce(ahora: number = Date.now()): Promise<Asignacio
   const hechas: Asignacion[] = [];
   for (const c of cruzar(pagos, ventas, domicilios, ahora)) {
     if (await aplicar(c)) hechas.push(c);
+  }
+  // Pagos en partes de la misma persona. Los que ya quedaron arriba no cuentan.
+  const usados = new Set(hechas.map((h) => h.pagoId));
+  const ventasUsadas = new Set(hechas.filter((h) => h.destino.tipo === 'venta').map((h) => h.destino.id));
+  const libres = pagos.filter((p) => !usados.has(p.id));
+  for (const c of cruzarEnPartes(libres, ventas.filter((v) => !ventasUsadas.has(v.id)), ahora)) {
+    await ejecutarTransaccion([sqlAsignarEnPartes(c.pagoIds, c.ventaId)]);
+    const filas = await getDb().select({ id: pagosRecibidos.id, venta: pagosRecibidos.ventaId })
+      .from(pagosRecibidos).where(inArray(pagosRecibidos.id, c.pagoIds));
+    for (const f of filas) {
+      if (f.venta === c.ventaId) hechas.push({ pagoId: f.id, destino: { tipo: 'venta', id: c.ventaId }, enPartes: true });
+    }
   }
   return hechas;
 }

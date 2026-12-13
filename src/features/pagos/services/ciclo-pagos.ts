@@ -21,7 +21,9 @@ async function anunciarPagos(ahora: number, hechas: Asignacion[]): Promise<void>
   // Pagos anunciados antes que el cruce acaba de asignar (llegó la venta después): el aviso lo dice.
   for (const h of hechas) {
     if (anunciados.has(h.pagoId)) continue;
-    actualizarAviso(h.pagoId, 'Quedó asignado a la venta que acabas de registrar');
+    actualizarAviso(h.pagoId, h.enPartes
+      ? 'Con el otro pago de la misma persona, la venta quedó completa'
+      : 'Quedó asignado a la venta que acabas de registrar');
   }
   if (nuevos.length === 0) return;
   const ventas = await ventasConSaldo(ahora - 2 * VENTANA_VENTA_MS);

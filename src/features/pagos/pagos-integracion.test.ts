@@ -271,6 +271,39 @@ describe('pagos recibidos en la caja', () => {
     expect((await listarVentasEsperando()).some((x) => x.id === v)).toBe(false);
   });
 
+  test('caso real: venta de $1.000, llegan $700 y $300 de la misma persona → se juntan solos', async () => {
+    const NEQUI = 'pm-nequi';
+    await getDb().insert(paymentMethods).values({ id: NEQUI, nombre: 'Nequi', tipo: 'transferencia' });
+    const v = await vender(1000, NEQUI);
+    const p1 = llegaPago(700, undefined, NEQUI);
+    await vueltaDePagos(TOKEN);
+    expect((await pago(p1)).ventaId).toBeNull();
+    expect(web.dicho.at(-1)).toBe('Recibiste 700 pesos de Yojhan Castro. La venta era de 1000 pesos: faltan 300 pesos');
+    const p2 = llegaPago(300, 'YOJHAN GONZALO CASTRO SANCHEZ', NEQUI);
+    await vueltaDePagos(TOKEN);
+    expect(await pago(p1)).toMatchObject({ ventaId: v, asignadoPor: 'auto', asignadoSubido: true });
+    expect(await pago(p2)).toMatchObject({ ventaId: v, asignadoPor: 'auto', asignadoSubido: true });
+    expect(web.posts.slice(-2)).toEqual(expect.arrayContaining([
+      { pago_id: p1, venta: v, asignado_por: 'auto' }, { pago_id: p2, venta: v, asignado_por: 'auto' },
+    ]));
+    expect(web.dicho.at(-1)).toBe('Llegaron 300 pesos de Yojhan Castro. Venta de 1000 pesos completa');
+    // El aviso viejo de los $700 ya no pide asignar.
+    expect(usePagosStore.getState().avisos.find((a) => a.pagoId === p1))
+      .toMatchObject({ tono: 'ok', porAsignar: false, texto: 'Con el otro pago de la misma persona, la venta quedó completa' });
+    expect(await estadoEsperaVenta(v)).toMatchObject({ resumen: { tipo: 'completa', pagos: expect.arrayContaining([700, 300]) } });
+  });
+
+  test('$700 y $300 de DOS personas distintas no se juntan', async () => {
+    const DAVI = 'pm-davi';
+    await getDb().insert(paymentMethods).values({ id: DAVI, nombre: 'Daviplata', tipo: 'transferencia' });
+    await vender(1000, DAVI);
+    const p1 = llegaPago(700, undefined, DAVI);
+    const p2 = llegaPago(300, 'ANA MARIA GOMEZ RUIZ', DAVI);
+    await vueltaDePagos(TOKEN);
+    expect((await pago(p1)).ventaId).toBeNull();
+    expect((await pago(p2)).ventaId).toBeNull();
+  });
+
   test('domicilio esperando transferencia: se confirma el domicilio y luego su venta', async () => {
     const domi = await crearVendedor({ nombre: 'Luis', pin: '2468', rol: 'vendedor' });
     await marcarDomiciliario(domi.id, 'fijo');
