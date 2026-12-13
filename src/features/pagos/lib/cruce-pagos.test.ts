@@ -165,8 +165,8 @@ describe('textos del aviso', () => {
   });
 
   test('la frase de la voz', () => {
-    expect(fraseDelAviso(1000, 'Yojhan Gonzalo Castro Sanchez')).toBe('Recibiste 1.000 pesos de Yojhan Castro');
-    expect(fraseDelAviso(25000, null)).toBe('Recibiste 25.000 pesos');
+    expect(fraseDelAviso(1000, 'Yojhan Gonzalo Castro Sanchez')).toBe('Recibiste 1000 pesos de Yojhan Castro');
+    expect(fraseDelAviso(25000, null)).toBe('Recibiste 25000 pesos');
   });
 });
 

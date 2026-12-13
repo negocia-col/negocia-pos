@@ -71,10 +71,11 @@ export interface Frase {
   tono: Tono;
 }
 
-/** Cómo se escribe la plata: "$ 25.000" en pantalla, "25.000 pesos" en la voz. */
+/** Cómo se escribe la plata: "$ 25.000" en pantalla, "25000 pesos" en la voz. */
 export type Plata = (monto: number) => string;
 
-export const plataEnVoz: Plata = (m) => `${Math.round(m).toLocaleString('es-CO')} pesos`;
+// Sin punto de miles: con "1.000" varias voces leen "un peso" (el punto es decimal para ellas).
+export const plataEnVoz: Plata = (m) => `${Math.round(m)} pesos`;
 
 /** A qué quedó asignado el pago (null = quedó en la bandeja). */
 export interface AsignadoA {
