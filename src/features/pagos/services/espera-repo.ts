@@ -5,8 +5,10 @@ import { getDb, ejecutarTransaccion } from '@/db';
 import { pagosRecibidos, sales, ventasEsperaAvisada } from '@/db/schema';
 import { sentencia } from '@/features/restaurante/services/pedidos-sql';
 import { montoDeVenta, nombreCorto, type VentaCandidata } from '../lib/cruce-pagos';
-import { VENCIDA_HASTA_MS, esperaTransferencia, ventasVencidas } from '../lib/espera-pagos';
-import { ventasSinPago } from './pagos-repo';
+import {
+  VENCIDA_HASTA_MS, esperaTransferencia, resumirPagos, ventasVencidas, type ResumenPagos,
+} from '../lib/espera-pagos';
+import { ventasConSaldo } from './pagos-repo';
 
 export async function formasPorCorreo(): Promise<Set<string>> {
   const filas = await getDb().selectDistinct({ f: pagosRecibidos.formaPosId }).from(pagosRecibidos)
@@ -18,7 +20,7 @@ export async function formasPorCorreo(): Promise<Set<string>> {
 export async function ventasEsperandoDesde(desde: number): Promise<VentaCandidata[]> {
   const formas = await formasPorCorreo();
   if (formas.size === 0) return [];
-  return (await ventasSinPago(desde)).filter((v) => esperaTransferencia(v.formaPosId, formas));
+  return (await ventasConSaldo(desde)).filter((v) => esperaTransferencia(v.formaPosId, formas));
 }
 
 /** Las ventas que llevan 10 min esperando y no se habían avisado; quedan marcadas (una sola vez). */
@@ -36,10 +38,13 @@ export async function tomarVencidas(ahora: number = Date.now()): Promise<VentaCa
 
 export type EstadoEspera =
   | { tipo: 'no_espera' }
-  | { tipo: 'esperando'; monto: number }
-  | { tipo: 'confirmada'; monto: number; remitente: string };
+  | { tipo: 'transferencia'; resumen: ResumenPagos; remitente: string };
 
-/** Lo que muestra la confirmación de una venta: ¿espera transferencia o ya llegó? */
+/**
+ * Lo que muestra la confirmación de una venta: esperando, abonada (falta $X),
+ * completa ($500 + $500) o con plata de más. Una venta con pagos asignados
+ * siempre muestra su resumen; sin pagos, solo si su forma se confirma por correo.
+ */
 export async function estadoEsperaVenta(ventaId: string): Promise<EstadoEspera> {
   const db = getDb();
   const [v] = await db.select({
@@ -47,9 +52,12 @@ export async function estadoEsperaVenta(ventaId: string): Promise<EstadoEspera> 
     forma: sales.metodoPagoId, credito: sales.esCredito,
   }).from(sales).where(eq(sales.id, ventaId));
   if (!v || v.credito) return { tipo: 'no_espera' };
-  const [p] = await db.select({ monto: pagosRecibidos.monto, remitente: pagosRecibidos.remitente })
-    .from(pagosRecibidos).where(eq(pagosRecibidos.ventaId, ventaId)).limit(1);
-  if (p) return { tipo: 'confirmada', monto: p.monto, remitente: nombreCorto(p.remitente) };
-  if (!esperaTransferencia(v.forma, await formasPorCorreo())) return { tipo: 'no_espera' };
-  return { tipo: 'esperando', monto: montoDeVenta(v) };
+  const pagos = await db.select({ monto: pagosRecibidos.monto, remitente: pagosRecibidos.remitente })
+    .from(pagosRecibidos).where(eq(pagosRecibidos.ventaId, ventaId)).orderBy(pagosRecibidos.recibidoEn);
+  if (pagos.length === 0 && !esperaTransferencia(v.forma, await formasPorCorreo())) return { tipo: 'no_espera' };
+  return {
+    tipo: 'transferencia',
+    resumen: resumirPagos(montoDeVenta(v), pagos.map((p) => p.monto)),
+    remitente: nombreCorto(pagos[pagos.length - 1]?.remitente ?? null),
+  };
 }

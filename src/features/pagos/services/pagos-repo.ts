@@ -1,7 +1,7 @@
 // PRP-032 · Fase 5b: el cruce de los pagos recibidos con ventas y domicilios,
 // contra la base. La regla está en lib/cruce-pagos.ts (pura, con pruebas); el
 // SQL en pagos-sql.ts. Aquí solo se leen las candidatas y se aplica.
-import { and, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion } from '@/db';
 import { pagosRecibidos, sales } from '@/db/schema';
 import { confirmarTransferencia, listarDomicilios } from '@/features/domicilios/services/domicilios-repo';
@@ -11,8 +11,14 @@ import {
 } from '../lib/cruce-pagos';
 import { sqlAsignarVenta, sqlEnlazarDomiciliosLiquidados, sqlMarcarAnunciado, sqlMarcarSinVenta } from './pagos-sql';
 
+// Dentro de una subconsulta en la LISTA de columnas, drizzle escribe la columna
+// sin tabla ("id"), y SQLite la toma de la subconsulta: siempre con tabla, a mano.
+const ID_PAGO = sql.raw('"pagos_recibidos"."id"');
+const VENTA_DEL_PAGO = sql.raw('"pagos_recibidos"."venta_id"');
+const ID_VENTA = sql.raw('"sales"."id"');
+
 /** El pago ya confirmó un domicilio (domicilios.pago_id): no está "suelto". */
-const confirmoUnDomicilio = sql`EXISTS (SELECT 1 FROM domicilios d WHERE d.pago_id = ${pagosRecibidos.id})`;
+const confirmoUnDomicilio = sql`EXISTS (SELECT 1 FROM domicilios d WHERE d.pago_id = ${ID_PAGO})`;
 
 /** Pagos sin venta, sin "sin venta" y sin domicilio, desde `desde` (ms). */
 export async function pagosSueltos(desde: number): Promise<PagoPendiente[]> {
@@ -26,26 +32,34 @@ export async function pagosSueltos(desde: number): Promise<PagoPendiente[]> {
   return filas.map((f) => ({ ...f, recibidoEn: f.recibidoEn.getTime() }));
 }
 
+const pagadoDe = sql<number>`COALESCE((SELECT SUM(p.monto) FROM pagos_recibidos p WHERE p.venta_id = ${ID_VENTA}), 0)`;
+const ultimoAbonoDe = sql<number | null>`(SELECT MAX(p.recibido_en) FROM pagos_recibidos p WHERE p.venta_id = ${ID_VENTA})`;
+
 /**
- * Ventas sin pago asignado desde `desde` (ms), no fiadas y con forma de cobro.
- * Una venta de un domicilio que ya tiene pago se enlaza por su lado.
+ * Ventas con SALDO (lo que pagó el cliente menos los pagos ya asignados), no
+ * fiadas y con forma de cobro, hechas desde `desde` (ms) o con un abono desde
+ * entonces. Una venta de un domicilio que ya tiene pago se enlaza por su lado.
  */
-export async function ventasSinPago(desde: number, limite = 200): Promise<VentaCandidata[]> {
+export async function ventasConSaldo(desde: number, limite = 200): Promise<VentaCandidata[]> {
   const filas = await getDb()
     .select({
       id: sales.id, total: sales.total, propina: sales.propina, valorDomicilio: sales.valorDomicilio,
-      formaPosId: sales.metodoPagoId, fecha: sales.fecha,
+      formaPosId: sales.metodoPagoId, fecha: sales.fecha, pagado: pagadoDe, ultimoAbono: ultimoAbonoDe,
     })
     .from(sales)
     .where(and(
-      gte(sales.fecha, new Date(desde)), eq(sales.esCredito, false), isNotNull(sales.metodoPagoId),
-      sql`NOT EXISTS (SELECT 1 FROM pagos_recibidos p WHERE p.venta_id = ${sales.id})`,
+      or(gte(sales.fecha, new Date(desde)), sql`${ultimoAbonoDe} >= ${desde}`),
+      eq(sales.esCredito, false), isNotNull(sales.metodoPagoId),
+      sql`${sales.total} + ${sales.propina} + ${sales.valorDomicilio} - ${pagadoDe} > 0.005`,
       sql`NOT EXISTS (SELECT 1 FROM pedidos pe JOIN domicilios d ON d.pedido_id = pe.id
                       WHERE pe.venta_id = ${sales.id} AND d.pago_id IS NOT NULL)`,
     ))
     .orderBy(sql`${sales.fecha} DESC`)
     .limit(limite);
-  return filas.map((f) => ({ id: f.id, monto: montoDeVenta(f), formaPosId: f.formaPosId, fecha: f.fecha.getTime() }));
+  return filas.map((f) => ({
+    id: f.id, monto: montoDeVenta(f), formaPosId: f.formaPosId, fecha: f.fecha.getTime(),
+    pagado: Number(f.pagado ?? 0), ultimoAbono: f.ultimoAbono === null ? null : Number(f.ultimoAbono),
+  }));
 }
 
 /** Domicilios vivos por transferencia que esperan su pago. */
@@ -88,7 +102,7 @@ export async function correrCruce(ahora: number = Date.now()): Promise<Asignacio
   const pagos = await pagosSueltos(ahora - VENTANA_DOMICILIO_MS);
   if (pagos.length === 0) return [];
   const [ventas, domicilios] = await Promise.all([
-    ventasSinPago(ahora - VENTANA_VENTA_MS - 60_000),
+    ventasConSaldo(ahora - VENTANA_VENTA_MS - 60_000),
     domiciliosEsperandoPago(ahora - VENTANA_DOMICILIO_MS),
   ]);
   const hechas: Asignacion[] = [];
@@ -104,7 +118,7 @@ export async function asignarPagoAVenta(pagoId: string, ventaId: string): Promis
   const [f] = await getDb().select({ venta: pagosRecibidos.ventaId }).from(pagosRecibidos).where(eq(pagosRecibidos.id, pagoId));
   if (f?.venta === ventaId) return;
   if (f?.venta) throw new Error('Este pago ya quedó en otra venta.');
-  throw new Error('Esa venta ya tiene otro pago asignado.');
+  throw new Error('Esa venta ya está pagada completa.');
 }
 
 /** "No es de ninguna venta" (solo en esta caja). */
@@ -120,6 +134,10 @@ export interface PagoAviso extends PagoPendiente {
   banco: string;
   /** Ya quedó en una venta o confirmó un domicilio. */
   asignado: boolean;
+  /** Lo que pagó el cliente por su venta (null = sin venta local). */
+  ventaMonto: number | null;
+  /** Cuántos pagos tiene su venta (contando este). */
+  pagosEnVenta: number;
 }
 
 /**
@@ -131,12 +149,17 @@ export async function tomarPorAnunciar(): Promise<PagoAviso[]> {
     .select({
       id: pagosRecibidos.id, monto: pagosRecibidos.monto, remitente: pagosRecibidos.remitente, banco: pagosRecibidos.banco,
       formaPosId: pagosRecibidos.formaPosId, recibidoEn: pagosRecibidos.recibidoEn,
-      asignado: sql<number>`(${pagosRecibidos.ventaId} IS NOT NULL OR ${confirmoUnDomicilio})`,
+      asignado: sql<number>`(${VENTA_DEL_PAGO} IS NOT NULL OR ${confirmoUnDomicilio})`,
+      ventaMonto: sql<number | null>`(SELECT s.total + s.propina + s.valor_domicilio FROM sales s WHERE s.id = ${VENTA_DEL_PAGO})`,
+      pagosEnVenta: sql<number>`(SELECT COUNT(*) FROM pagos_recibidos o WHERE o.venta_id = ${VENTA_DEL_PAGO})`,
     })
     .from(pagosRecibidos)
     .where(eq(pagosRecibidos.anunciado, false))
     .orderBy(pagosRecibidos.recibidoEn);
   if (filas.length === 0) return [];
   await ejecutarTransaccion(filas.map((f) => sqlMarcarAnunciado(f.id)));
-  return filas.map((f) => ({ ...f, recibidoEn: f.recibidoEn.getTime(), asignado: Number(f.asignado) === 1 }));
+  return filas.map((f) => ({
+    ...f, recibidoEn: f.recibidoEn.getTime(), asignado: Number(f.asignado) === 1,
+    ventaMonto: f.ventaMonto === null ? null : Number(f.ventaMonto), pagosEnVenta: Number(f.pagosEnVenta ?? 0),
+  }));
 }

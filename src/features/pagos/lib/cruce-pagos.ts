@@ -4,10 +4,13 @@
  *
  * Regla conservadora: un pago queda asignado SOLO cuando hay exactamente UNA
  * cosa que pudo pagar y esa cosa solo pudo ser pagada por ESE pago:
- *   - una venta de los últimos 15 min, sin pago asignado, cobrada con la forma
- *     de cobro del pago y por el monto EXACTO (lo que pagó el cliente: total +
- *     propina + valor del domicilio), y a no más de 15 min de cuando llegó la
- *     plata; o
+ *   - una venta con SALDO (lo que pagó el cliente: total + propina + valor del
+ *     domicilio, menos los pagos ya asignados), cobrada con la forma de cobro
+ *     del pago, por un monto EXACTO igual al saldo, de los últimos 15 min
+ *     contados desde la venta o desde su último abono (lo más reciente), y a no
+ *     más de 15 min de cuando llegó la plata; o
+ *     (una venta puede tener VARIOS pagos: abono + resto. Un pago menor o mayor
+ *     que el saldo nunca se asigna solo: lo decide el cajero en la bandeja); o
  *   - un domicilio vivo (sin liquidar) por transferencia, sin pago, por el monto
  *     exacto (platos + domicilio), con la misma forma de cobro (o sin escoger).
  * Cualquier duda (dos candidatas, dos pagos iguales, monto distinto, nada) →
@@ -41,6 +44,20 @@ export interface VentaCandidata {
   formaPosId: string | null;
   /** ms */
   fecha: number;
+  /** Suma de los pagos ya asignados (abonos). 0 / ausente = ninguno. */
+  pagado?: number;
+  /** Cuándo llegó el último abono asignado (ms). */
+  ultimoAbono?: number | null;
+}
+
+/** Lo que le falta a la venta. Negativo = pagó de más. */
+export function saldoDe(v: Pick<VentaCandidata, 'monto' | 'pagado'>): number {
+  return Math.round((v.monto - (v.pagado ?? 0)) * 100) / 100;
+}
+
+/** Desde cuándo cuenta la ventana: la venta o su último abono, lo más reciente. */
+export function referenciaDe(v: Pick<VentaCandidata, 'fecha' | 'ultimoAbono'>): number {
+  return Math.max(v.fecha, v.ultimoAbono ?? 0);
 }
 
 export interface DomicilioCandidato {
@@ -71,13 +88,15 @@ export function montoDeVenta(v: { total: number; propina?: number | null; valorD
 }
 
 export function ventaSirve(p: PagoPendiente, v: VentaCandidata, ahora: number): boolean {
+  const desde = referenciaDe(v);
   return (
     p.formaPosId !== null &&
     v.formaPosId === p.formaPosId &&
-    mismoMonto(p.monto, v.monto) &&
-    v.fecha >= ahora - VENTANA_VENTA_MS &&
+    saldoDe(v) > 0 &&
+    mismoMonto(p.monto, saldoDe(v)) &&
+    desde >= ahora - VENTANA_VENTA_MS &&
     v.fecha <= ahora + HOLGURA_RELOJ_MS &&
-    Math.abs(p.recibidoEn - v.fecha) <= VENTANA_VENTA_MS
+    Math.abs(p.recibidoEn - desde) <= VENTANA_VENTA_MS
   );
 }
 
@@ -130,11 +149,13 @@ export interface VentaParaAsignar extends VentaCandidata {
  * forma y monto, luego las del mismo monto, luego las más cercanas en hora.
  */
 export function sugerirVentas(p: PagoPendiente, ventas: VentaCandidata[]): VentaParaAsignar[] {
+  // "Mismo monto" = el pago cubre justo lo que le falta a la venta (su saldo).
   const puntaje = (v: VentaCandidata) =>
-    (mismoMonto(v.monto, p.monto) ? 2 : 0) + (p.formaPosId !== null && v.formaPosId === p.formaPosId ? 1 : 0);
+    (mismoMonto(saldoDe(v), p.monto) ? 2 : 0) + (p.formaPosId !== null && v.formaPosId === p.formaPosId ? 1 : 0);
+  const lejania = (v: VentaCandidata) => Math.abs(referenciaDe(v) - p.recibidoEn);
   return ventas
     .map((v) => ({ ...v, coincide: puntaje(v) === 3 }))
-    .sort((a, b) => puntaje(b) - puntaje(a) || Math.abs(a.fecha - p.recibidoEn) - Math.abs(b.fecha - p.recibidoEn));
+    .sort((a, b) => puntaje(b) - puntaje(a) || lejania(a) - lejania(b));
 }
 
 const PALABRAS_MENORES = new Set(['de', 'del', 'la', 'las', 'los', 'y']);

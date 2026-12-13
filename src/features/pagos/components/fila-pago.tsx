@@ -3,7 +3,7 @@
 // por otro monto, o "Es otro pago" (sin venta, solo en esta caja).
 import { useEffect, useState } from 'react';
 import { formatoCOP } from '@/shared/lib/format';
-import { nombreCorto } from '../lib/cruce-pagos';
+import { nombreCorto, saldoDe } from '../lib/cruce-pagos';
 import { ventasParaAsignar, type PagoBandeja, type VentaOpcion } from '../services/bandeja-repo';
 import { asignarPagoAVenta, marcarSinVenta } from '../services/pagos-repo';
 
@@ -35,7 +35,9 @@ function ListaVentas({ pago, onElegir }: { pago: PagoBandeja; onElegir: (v: Vent
             {v.numero} · {hora(new Date(v.fecha))} · {v.formaNombre ?? 'Sin forma'}
             {v.coincide && <span className="ml-2 rounded bg-green-600 px-1.5 text-xs font-semibold text-ink">Coincide</span>}
           </span>
-          <span className="font-semibold">{formatoCOP(v.monto)}</span>
+          <span className="font-semibold">
+            {(v.pagado ?? 0) > 0 ? `falta ${formatoCOP(saldoDe(v))} de ${formatoCOP(v.monto)}` : formatoCOP(v.monto)}
+          </span>
         </button>
       ))}
     </div>
@@ -61,7 +63,7 @@ export function FilaPago({ pago, abierto, onAbrir, onCambio }: Props) {
   }
 
   const estilo = pendiente
-    ? pago.ventaDistinta ? 'border-amber-400 bg-amber-950/60' : 'border-amber-600/60 bg-amber-950/30'
+    ? pago.sugerida ? 'border-amber-400 bg-amber-950/60' : 'border-amber-600/60 bg-amber-950/30'
     : 'border-gray-800 bg-gray-900';
   return (
     <div className={`rounded-xl border px-4 py-3 ${estilo}`}>
@@ -76,19 +78,24 @@ export function FilaPago({ pago, abierto, onAbrir, onCambio }: Props) {
               En {pago.destino}{pago.asignadoPor === 'auto' ? ' (automático)' : ''}
             </p>
           )}
+          {pago.estadoVenta && <p className="text-sm text-gray-400">{pago.estadoVenta}</p>}
           {pago.estado === 'sin_venta' && <p className="mt-1 text-sm text-gray-500">Marcado como otro pago (no es de una venta)</p>}
-          {pago.ventaDistinta && (
+          {pago.sugerida && (
             <p className="mt-1 text-sm font-medium text-amber-300">
-              La venta {pago.ventaDistinta.numero} era de {formatoCOP(pago.ventaDistinta.monto)}
+              La venta {pago.sugerida.numero} era de {formatoCOP(pago.sugerida.monto)}
+              {pago.sugerida.saldo !== pago.sugerida.monto && ` (le faltaban ${formatoCOP(pago.sugerida.saldo)})`}
+              {pago.sugerida.tipo === 'abono'
+                ? `: faltan ${formatoCOP(pago.sugerida.saldo - pago.monto)}`
+                : `: sobran ${formatoCOP(pago.monto - pago.sugerida.saldo)}`}
             </p>
           )}
         </div>
         {pago.estado !== 'asignado' && (
           <div className="flex shrink-0 flex-col gap-1.5">
-            {pago.ventaDistinta && (
-              <button disabled={ocupado} onClick={() => { const v = pago.ventaDistinta; if (v) void hacer(() => asignarPagoAVenta(pago.id, v.id)); }}
+            {pago.sugerida && (
+              <button disabled={ocupado} onClick={() => { const v = pago.sugerida; if (v) void hacer(() => asignarPagoAVenta(pago.id, v.id)); }}
                 className="rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-semibold text-ink hover:bg-amber-400 disabled:opacity-40">
-                Asignar a esa venta igual
+                {pago.sugerida.tipo === 'abono' ? 'Es un abono de esta venta' : 'Asignar a esa venta igual'}
               </button>
             )}
             <button disabled={ocupado} onClick={onAbrir}

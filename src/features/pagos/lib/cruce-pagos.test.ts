@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  cruzar, fraseDelAviso, leerRespuestaPagos, montoDeVenta, nombreCorto, sugerirVentas,
+  cruzar, fraseDelAviso, leerRespuestaPagos, montoDeVenta, nombreCorto, saldoDe, sugerirVentas,
   type DomicilioCandidato, type PagoPendiente, type VentaCandidata,
 } from './cruce-pagos';
 
@@ -76,6 +76,52 @@ describe('cruce de un pago con su venta', () => {
   test('lo que pagó el cliente incluye la propina y el domicilio', () => {
     expect(montoDeVenta({ total: 20000, propina: 2000, valorDomicilio: 3000 })).toBe(25000);
     expect(montoDeVenta({ total: 20000 })).toBe(20000);
+  });
+});
+
+describe('venta con varios pagos (abono + resto)', () => {
+  // Venta de $1.000 con un abono de $500 ya asignado (llegó hace 3 min).
+  const abonada = venta({ monto: 1000, fecha: AHORA - 8 * MIN, pagado: 500, ultimoAbono: AHORA - 3 * MIN });
+
+  test('el primer pago MENOR que la venta no se asigna solo (lo marca el cajero como abono)', () => {
+    expect(cruzar([pago({ monto: 500 })], [venta({ monto: 1000 })], [], AHORA)).toEqual([]);
+  });
+
+  test('abono y luego el resto exacto → se cruza solo', () => {
+    expect(cruzar([pago({ monto: 500 })], [abonada], [], AHORA)).toEqual([{ pagoId: 'p1', destino: { tipo: 'venta', id: 'v1' } }]);
+  });
+
+  test('abono y luego un resto distinto → bandeja', () => {
+    expect(cruzar([pago({ monto: 400 })], [abonada], [], AHORA)).toEqual([]);
+    expect(cruzar([pago({ monto: 600 })], [abonada], [], AHORA)).toEqual([]);
+  });
+
+  test('dos ventas con el mismo saldo → bandeja', () => {
+    const otra = venta({ id: 'v2', monto: 2000, fecha: AHORA - 5 * MIN, pagado: 1500, ultimoAbono: AHORA - 2 * MIN });
+    expect(cruzar([pago({ monto: 500 })], [abonada, otra], [], AHORA)).toEqual([]);
+  });
+
+  test('pago MAYOR que el saldo → nunca solo', () => {
+    expect(cruzar([pago({ monto: 30000 })], [venta()], [], AHORA)).toEqual([]);
+    expect(cruzar([pago({ monto: 1000 })], [abonada], [], AHORA)).toEqual([]);
+  });
+
+  test('la ventana cuenta desde el último abono', () => {
+    const vieja = { ...abonada, fecha: AHORA - 40 * MIN, ultimoAbono: AHORA - 10 * MIN };
+    expect(cruzar([pago({ monto: 500 })], [vieja], [], AHORA)).toHaveLength(1);
+    expect(cruzar([pago({ monto: 500 })], [{ ...vieja, ultimoAbono: AHORA - 16 * MIN }], [], AHORA)).toEqual([]);
+  });
+
+  test('una venta ya completa no recibe otro pago', () => {
+    expect(cruzar([pago({ monto: 500 })], [{ ...abonada, pagado: 1000 }], [], AHORA)).toEqual([]);
+  });
+
+  test('saldo con propina y domicilio', () => {
+    const monto = montoDeVenta({ total: 20000, propina: 2000, valorDomicilio: 3000 });
+    expect(saldoDe({ monto, pagado: 10000 })).toBe(15000);
+    expect(cruzar([pago({ monto: 15000 })], [venta({ monto, pagado: 10000, ultimoAbono: AHORA - MIN })], [], AHORA)).toHaveLength(1);
+    // Solo el total (sin propina ni domicilio) no es el saldo.
+    expect(cruzar([pago({ monto: 10000 })], [venta({ monto, pagado: 10000, ultimoAbono: AHORA - MIN })], [], AHORA)).toEqual([]);
   });
 });
 

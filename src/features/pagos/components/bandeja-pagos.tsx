@@ -20,12 +20,14 @@ function VentasEsperando({ ventas }: { ventas: VentaEsperando[] }) {
   if (ventas.length === 0) return null;
   return (
     <>
-      <Titulo>Ventas esperando transferencia</Titulo>
+      <Titulo>Ventas esperando transferencia (o con saldo)</Titulo>
       <div className="space-y-1">
         {ventas.map((v) => (
           <div key={v.id} className="flex items-center justify-between rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-300">
             <span className="flex items-center gap-2"><Clock size={14} className="text-amber-400" />{v.numero} · {hora(v.fecha)}</span>
-            <span className="font-semibold">{formatoCOP(v.monto)}</span>
+            <span className="font-semibold">
+              {v.pagado > 0 ? `falta ${formatoCOP(v.saldo)} de ${formatoCOP(v.monto)}` : formatoCOP(v.monto)}
+            </span>
           </div>
         ))}
       </div>
