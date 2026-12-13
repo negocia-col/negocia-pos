@@ -46,15 +46,31 @@ export const sqlGuardarCursorPagos = (cursor: number): QueryConstruible =>
   sentencia('UPDATE cloud_link SET bajada_pagos = ? WHERE id = 1', [cursor]);
 
 /**
- * Asigna el pago a la venta SOLO si el pago sigue sin venta y la venta no tiene
- * otro pago. El cruce automático, además, respeta un "sin venta" del cajero.
+ * Saldo de una venta (lo que pagó el cliente − los pagos ya asignados), en SQL.
+ * Usa el parámetro de la venta dos veces. Una venta que no está en esta caja
+ * da NULL: ninguna comparación con NULL pasa (no se asigna).
+ */
+const saldoSql = (venta: string) =>
+  `((SELECT s.total + s.propina + s.valor_domicilio FROM sales s WHERE s.id = ${venta})
+    - COALESCE((SELECT SUM(o.monto) FROM pagos_recibidos o WHERE o.venta_id = ${venta}), 0))`;
+
+/**
+ * Asigna el pago a la venta. Una venta puede tener VARIOS pagos (abono + resto).
+ * La condición va sobre el SALDO dentro de la sentencia, así dos cruces a la
+ * vez no pagan de más una venta:
+ * - automático: solo si el pago es EXACTAMENTE el saldo de ese momento (y el
+ *   cajero no lo marcó "sin venta");
+ * - cajero: si a la venta le falta algo (puede pegar un abono menor, o uno
+ *   mayor: "Asignar igual"; la venta queda con "pagó de más").
  */
 export const sqlAsignarVenta = (pagoId: string, ventaId: string, por: 'auto' | 'cajero'): QueryConstruible =>
   sentencia(
     `UPDATE pagos_recibidos SET venta_id = ?, asignado_por = ?, asignado_subido = 0, sin_venta = 0
-     WHERE id = ? AND venta_id IS NULL AND (sin_venta = 0 OR ? = 'cajero')
-       AND NOT EXISTS (SELECT 1 FROM pagos_recibidos otro WHERE otro.venta_id = ?)`,
-    [ventaId, por, pagoId, por, ventaId]
+     WHERE id = ? AND venta_id IS NULL
+       AND (CASE WHEN ? = 'auto'
+              THEN sin_venta = 0 AND ROUND(${saldoSql('?')} * 100) = ROUND(monto * 100)
+              ELSE ${saldoSql('?')} > 0.005 END)`,
+    [ventaId, por, pagoId, por, ventaId, ventaId, ventaId, ventaId]
   );
 
 /** El domicilio confirmado con un pago ya se liquidó: su venta queda con ese pago. */
@@ -69,7 +85,7 @@ export const sqlEnlazarDomiciliosLiquidados = (): QueryConstruible =>
                        FROM domicilios d WHERE d.pago_id = pagos_recibidos.id),
        asignado_subido = 0, sin_venta = 0
      WHERE venta_id IS NULL AND ${VENTA_DEL_DOMICILIO} IS NOT NULL
-       AND NOT EXISTS (SELECT 1 FROM pagos_recibidos otro WHERE otro.venta_id = ${VENTA_DEL_DOMICILIO})`,
+       AND ${saldoSql(VENTA_DEL_DOMICILIO)} > 0.005`,
     []
   );
 

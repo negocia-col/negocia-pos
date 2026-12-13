@@ -9,7 +9,7 @@ import { hablar } from '../lib/hablar';
 import { actualizarAviso, marcarCambio, mostrarAvisos, type AvisoPago } from '../store/pagos-store';
 import { contarSinVentaHoy } from './bandeja-repo';
 import { tomarVencidas } from './espera-repo';
-import { correrCruce, tomarPorAnunciar, ventasSinPago, type Asignacion } from './pagos-repo';
+import { correrCruce, tomarPorAnunciar, ventasConSaldo, type Asignacion } from './pagos-repo';
 import { bajarPagos, subirAsignaciones } from './pagos-red';
 
 const hora = (ms: number) => new Date(ms).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
@@ -24,13 +24,14 @@ async function anunciarPagos(ahora: number, hechas: Asignacion[]): Promise<void>
     actualizarAviso(h.pagoId, 'Quedó asignado a la venta que acabas de registrar');
   }
   if (nuevos.length === 0) return;
-  const ventas = await ventasSinPago(ahora - 2 * VENTANA_VENTA_MS);
+  const ventas = await ventasConSaldo(ahora - 2 * VENTANA_VENTA_MS);
   const avisos: AvisoPago[] = [];
   for (const p of nuevos) {
     const llegada = clasificarLlegada(p, ventas);
-    const pantalla = fraseLlegada(p, llegada, p.asignado, formatoCOP);
+    const asignado = p.asignado ? { ventaMonto: p.ventaMonto, pagosEnVenta: p.pagosEnVenta } : null;
+    const pantalla = fraseLlegada(p, llegada, asignado, formatoCOP);
     avisos.push({ clave: p.id, pagoId: p.id, texto: pantalla.texto, tono: pantalla.tono, porAsignar: !p.asignado, at: ahora });
-    hablar(fraseLlegada(p, llegada, p.asignado, plataEnVoz).texto);
+    hablar(fraseLlegada(p, llegada, asignado, plataEnVoz).texto);
   }
   mostrarAvisos(avisos);
 }
