@@ -24,14 +24,14 @@ describe('cuando llega un pago', () => {
   test('monto exacto y una sola venta esperando → exacto', () => {
     expect(clasificarLlegada(pago(), [venta()])).toEqual({ tipo: 'exacto', venta: venta() });
     expect(fraseLlegada(YOJHAN, { tipo: 'exacto', venta: venta() }, { ventaMonto: 25000, pagosEnVenta: 1 }, plataEnVoz))
-      .toEqual({ texto: 'Llegó la transferencia de 25.000 pesos de Yojhan Castro', tono: 'ok' });
+      .toEqual({ texto: 'Llegó la transferencia de 25000 pesos de Yojhan Castro', tono: 'ok' });
   });
 
   test('monto MENOR con una venta esperando → posible abono: dice cuánto falta, destacado', () => {
     const l = clasificarLlegada(pago({ monto: 20000 }), [venta()]);
     expect(l).toEqual({ tipo: 'menor', venta: venta() });
     expect(fraseLlegada({ ...YOJHAN, monto: 20000 }, l, null, plataEnVoz)).toEqual({
-      texto: 'Recibiste 20.000 pesos de Yojhan Castro. La venta era de 25.000 pesos: faltan 5.000 pesos', tono: 'atencion',
+      texto: 'Recibiste 20000 pesos de Yojhan Castro. La venta era de 25000 pesos: faltan 5000 pesos', tono: 'atencion',
     });
   });
 
@@ -39,7 +39,7 @@ describe('cuando llega un pago', () => {
     const l = clasificarLlegada(pago({ monto: 30000 }), [venta()]);
     expect(l).toEqual({ tipo: 'mayor', venta: venta() });
     expect(fraseLlegada({ ...YOJHAN, monto: 30000 }, l, null, plataEnVoz)).toEqual({
-      texto: 'Recibiste 30.000 pesos de Yojhan Castro, pero la venta era de 25.000 pesos', tono: 'atencion',
+      texto: 'Recibiste 30000 pesos de Yojhan Castro, pero la venta era de 25000 pesos', tono: 'atencion',
     });
   });
 
@@ -47,13 +47,13 @@ describe('cuando llega un pago', () => {
     const l = clasificarLlegada(pago({ monto: 20000 }), [venta(), venta({ id: 'v2', monto: 18000, fecha: AHORA - 6 * MIN })]);
     expect(l).toEqual({ tipo: 'distinto_varias', cuantas: 2 });
     expect(fraseLlegada({ ...YOJHAN, monto: 20000 }, l, null, plataEnVoz).texto)
-      .toBe('Recibiste 20.000 pesos de Yojhan Castro, pero no coincide con ninguna venta esperando');
+      .toBe('Recibiste 20000 pesos de Yojhan Castro, pero no coincide con ninguna venta esperando');
   });
 
   test('dos ventas esperando el mismo monto → varias iguales (decide el cajero)', () => {
     const l = clasificarLlegada(pago(), [venta(), venta({ id: 'v2', fecha: AHORA - 4 * MIN })]);
     expect(l).toEqual({ tipo: 'varias_iguales', cuantas: 2 });
-    expect(fraseLlegada(YOJHAN, l, null, plataEnVoz)).toEqual({ texto: 'Recibiste 25.000 pesos de Yojhan Castro', tono: 'normal' });
+    expect(fraseLlegada(YOJHAN, l, null, plataEnVoz)).toEqual({ texto: 'Recibiste 25000 pesos de Yojhan Castro', tono: 'normal' });
   });
 
   test('una venta de hace más de 15 min, o de otra forma de cobro, no está esperando', () => {
@@ -95,7 +95,7 @@ describe('venta con varios pagos (abono + resto)', () => {
   test('llega el resto exacto → clasifica exacto y se anuncia la venta completa', () => {
     expect(clasificarLlegada(pago({ monto: 500 }), [abonada])).toEqual({ tipo: 'exacto', venta: abonada });
     expect(fraseLlegada({ ...YOJHAN, monto: 500 }, { tipo: 'exacto', venta: abonada }, { ventaMonto: 1000, pagosEnVenta: 2 }, plataEnVoz))
-      .toEqual({ texto: 'Llegaron 500 pesos de Yojhan Castro. Venta de 1.000 pesos completa', tono: 'ok' });
+      .toEqual({ texto: 'Llegaron 500 pesos de Yojhan Castro. Venta de 1000 pesos completa', tono: 'ok' });
   });
 
   test('llega un resto distinto → menor/mayor, con lo que le faltaba', () => {

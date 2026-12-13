@@ -141,7 +141,7 @@ describe('pagos recibidos en la caja', () => {
     await vueltaDePagos(TOKEN);
     expect(await pago(p)).toMatchObject({ ventaId: v, asignadoPor: 'auto', asignadoSubido: true, anunciado: true });
     expect(web.posts.at(-1)).toEqual({ pago_id: p, venta: v, asignado_por: 'auto' });
-    expect(web.dicho).toEqual(['Llegó la transferencia de 25.000 pesos de Yojhan Castro']);
+    expect(web.dicho).toEqual(['Llegó la transferencia de 25000 pesos de Yojhan Castro']);
     expect(ultimoAviso()).toMatchObject({ tono: 'ok', texto: 'Llegó la transferencia de $ 25.000 de Yojhan Castro' });
     expect(await estadoEsperaVenta(v)).toEqual({
       tipo: 'transferencia', resumen: { tipo: 'completa', monto: 25000, pagos: [25000] }, remitente: 'Yojhan Castro',
@@ -159,7 +159,7 @@ describe('pagos recibidos en la caja', () => {
     const p = llegaPago(9000, 'ANA MARIA GOMEZ RUIZ');
     await vueltaDePagos(TOKEN);
     expect((await pago(p)).ventaId).toBeNull();
-    expect(web.dicho.at(-1)).toBe('Recibiste 9.000 pesos de Ana Gomez');
+    expect(web.dicho.at(-1)).toBe('Recibiste 9000 pesos de Ana Gomez');
     expect(usePagosStore.getState().sinVenta).toBe(1);
     const v = await vender(9000);
     // Antes del cruce, la venta ya sabe que espera su transferencia.
@@ -177,7 +177,7 @@ describe('pagos recibidos en la caja', () => {
     const p = llegaPago(20000);
     await vueltaDePagos(TOKEN);
     expect((await pago(p)).ventaId).toBeNull();
-    expect(web.dicho.at(-1)).toBe('Recibiste 20.000 pesos de Yojhan Castro, pero la venta era de 18.000 pesos');
+    expect(web.dicho.at(-1)).toBe('Recibiste 20000 pesos de Yojhan Castro, pero la venta era de 18000 pesos');
     // Pago MAYOR que el saldo: nunca se asigna solo; en la bandeja, "Asignar igual".
     expect(ultimoAviso()).toMatchObject({ tono: 'atencion', porAsignar: true });
     const enBandeja = (await listarPagosDeHoy()).find((x) => x.id === p);
@@ -249,7 +249,7 @@ describe('pagos recibidos en la caja', () => {
     const p1 = llegaPago(500, undefined, LULO);
     await vueltaDePagos(TOKEN);
     expect((await pago(p1)).ventaId).toBeNull();
-    expect(web.dicho.at(-1)).toBe('Recibiste 500 pesos de Yojhan Castro. La venta era de 1.000 pesos: faltan 500 pesos');
+    expect(web.dicho.at(-1)).toBe('Recibiste 500 pesos de Yojhan Castro. La venta era de 1000 pesos: faltan 500 pesos');
     expect(ultimoAviso()).toMatchObject({ tono: 'atencion', porAsignar: true });
     expect((await listarPagosDeHoy()).find((x) => x.id === p1))
       .toMatchObject({ sugerida: { tipo: 'abono', id: v, monto: 1000, saldo: 1000 } });
@@ -264,7 +264,7 @@ describe('pagos recibidos en la caja', () => {
     await vueltaDePagos(TOKEN);
     expect(await pago(p2)).toMatchObject({ ventaId: v, asignadoPor: 'auto', asignadoSubido: true });
     expect(web.posts.at(-1)).toEqual({ pago_id: p2, venta: v, asignado_por: 'auto' });
-    expect(web.dicho.at(-1)).toBe('Llegaron 500 pesos de Yojhan Castro. Venta de 1.000 pesos completa');
+    expect(web.dicho.at(-1)).toBe('Llegaron 500 pesos de Yojhan Castro. Venta de 1000 pesos completa');
     expect(await estadoEsperaVenta(v)).toMatchObject({ resumen: { tipo: 'completa', pagos: [500, 500] } });
     expect((await listarPagosDeHoy()).find((x) => x.id === p2)?.estadoVenta)
       .toBe('Transferencia confirmada ($ 500 + $ 500)');
@@ -283,7 +283,7 @@ describe('pagos recibidos en la caja', () => {
     const p = llegaPago(17000);
     await vueltaDePagos(TOKEN);
     expect((await obtenerDomicilio(id))?.pagoConfirmado).toBe(true);
-    expect(web.dicho.at(-1)).toBe('Llegó la transferencia de 17.000 pesos de Yojhan Castro');
+    expect(web.dicho.at(-1)).toBe('Llegó la transferencia de 17000 pesos de Yojhan Castro');
     await despacharDomicilio(id, domi.id, 0);
     const venta = await liquidarDomicilio({ domicilioId: id, vendedorId: cajera.id, forma: { id: TRANSF, tipo: 'transferencia' } });
     await vueltaDePagos(TOKEN);

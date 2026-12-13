@@ -172,10 +172,10 @@ export function nombreCorto(remitente: string | null): string {
   return elegidas.map((x) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase()).join(' ');
 }
 
-/** Lo que dice la voz: "Recibiste 1.000 pesos de Yojhan Castro". */
+/** Lo que dice la voz: "Recibiste 1000 pesos de Yojhan Castro". */
 export function fraseDelAviso(monto: number, remitente: string | null): string {
   const quien = nombreCorto(remitente);
-  const plata = `${Math.round(monto).toLocaleString('es-CO')} pesos`;
+  const plata = `${Math.round(monto)} pesos`;
   return quien ? `Recibiste ${plata} de ${quien}` : `Recibiste ${plata}`;
 }
 
