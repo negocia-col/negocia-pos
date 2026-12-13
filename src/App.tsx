@@ -9,6 +9,7 @@ import { obtenerEstadoLicencia, type EstadoLicencia } from '@/features/licencia/
 import { respaldoAutomatico } from '@/features/respaldo/services/auto-backup';
 import { MainShell } from '@/shared/components/main-shell';
 import { motorSync } from '@/features/sync/services/motor-caja';
+import { motorPagos } from '@/features/pagos/services/motor-pagos-caja';
 import { sincronizarMeseros } from '@/features/restaurante/services/meseros-repo';
 
 export default function App() {
@@ -41,7 +42,12 @@ export default function App() {
   useEffect(() => {
     if (!puedeSincronizar) return;
     motorSync.iniciar();
-    return () => motorSync.detener();
+    // PRP-032: los pagos recibidos (transferencias confirmadas por correo) cada ~10 s.
+    motorPagos.iniciar();
+    return () => {
+      motorSync.detener();
+      motorPagos.detener();
+    };
   }, [puedeSincronizar]);
 
   // PRP-030 f5: con la base lista, el servidor de meseros arranca si el negocio

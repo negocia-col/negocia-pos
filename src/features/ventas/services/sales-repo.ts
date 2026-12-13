@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { getDb, ejecutarTransaccion, type QueryConstruible } from '@/db';
 import { sales, saleItems, users, customers, products, credits } from '@/db/schema';
 import { newId } from '@/shared/lib/id';
+import { avisarVentaRegistrada } from '@/shared/lib/eventos-venta';
 import { nombresPorId } from '@/db/consultas';
 import { calcularTotal, subtotalLinea } from '../lib/totales';
 import { exigirEntero, movimientoSiManejaStock } from '@/features/inventario/services/movimientos';
@@ -212,6 +213,8 @@ export async function registrarVenta(
   }
   queries.push(...extras);
   await ejecutarTransaccion(queries);
+  // PRP-032: el cruce con los pagos recibidos corre también al registrar la venta.
+  avisarVentaRegistrada(saleId);
 
   // El número quedó asignado dentro de la transacción: se lee para el recibo.
   const [fila] = await db.select({ consecutivo: sales.consecutivo }).from(sales).where(eq(sales.id, saleId));

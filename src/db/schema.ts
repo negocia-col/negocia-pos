@@ -351,6 +351,8 @@ export const cloudLink = sqliteTable('cloud_link', {
   bajadaFiados: integer('bajada_fiados').notNull().default(0),
   /** PRP-034 (0025): la web dice si el módulo Controles está activo para esta empresa. */
   controlesActivo: integer('controles_activo', { mode: 'boolean' }).notNull().default(false),
+  /** PRP-032 (0028): cursor de la bajada de pagos recibidos. */
+  bajadaPagos: integer('bajada_pagos').notNull().default(0),
 });
 
 /**
@@ -580,4 +582,31 @@ export const productoFoto = sqliteTable('producto_foto', {
   imagenUrl: text('imagen_url'),
   imagenData: text('imagen_data'),
   imagenDe: text('imagen_de'),
+});
+
+/**
+ * PRP-032 (0028): transferencias que la web confirmó leyendo el correo del banco.
+ * La caja las baja, avisa una vez y las cruza con la venta. Tiempos en ms.
+ */
+export const pagosRecibidos = sqliteTable('pagos_recibidos', {
+  id: text('id').primaryKey(),
+  banco: text('banco').notNull(),
+  fuente: text('fuente').notNull(),
+  referencia: text('referencia'),
+  monto: real('monto').notNull(),
+  remitente: text('remitente'),
+  recibidoEn: integer('recibido_en', { mode: 'timestamp_ms' }).notNull(),
+  formaPosId: text('forma_pos_id'),
+  ventaId: text('venta_id'),
+  asignadoPor: text('asignado_por', { enum: ['auto', 'cajero'] }),
+  asignadoSubido: integer('asignado_subido', { mode: 'boolean' }).notNull().default(false),
+  sinVenta: integer('sin_venta', { mode: 'boolean' }).notNull().default(false),
+  anunciado: integer('anunciado', { mode: 'boolean' }).notNull().default(false),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** PRP-032 (0028): ventas esperando transferencia que ya se avisaron como "siguen sin pago". */
+export const ventasEsperaAvisada = sqliteTable('ventas_espera_avisada', {
+  ventaId: text('venta_id').primaryKey(),
+  avisadaAt: integer('avisada_at', { mode: 'timestamp_ms' }).notNull(),
 });
