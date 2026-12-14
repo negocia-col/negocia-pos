@@ -26,6 +26,8 @@ import { ControlesView } from '@/features/controles/components/controles-view';
 import { BotonPagos } from '@/features/pagos/components/boton-pagos';
 import { BandejaPagos } from '@/features/pagos/components/bandeja-pagos';
 import { AvisosPagos } from '@/features/pagos/components/avisos-pagos';
+import { PanelEspera } from '@/features/pagos/components/panel-espera';
+import { VigiaEspera } from '@/features/pagos/components/vigia-espera';
 import { getDb } from '@/db';
 import { cloudLink } from '@/db/schema';
 import { useTipoNegocio } from '@/features/negocio/store/tipo-negocio-store';
@@ -198,30 +200,35 @@ export function MainShell({ licencia }: { licencia?: EstadoLicencia | null }) {
       </header>
       {esAdmin && <SyncRecordatorio onAbrir={() => setVista('nube')} />}
 
-      <main className="flex-1 overflow-auto">
-        {vista === 'mesas' && esRestaurante && <MesasView />}
-        {vista === 'domicilios' && esRestaurante && <DomiciliosView />}
-        {vista === 'ventas' && <SalesView />}
-        {vista === 'historial' && <SalesHistory />}
-        {vista === 'cotizaciones' && <QuotesView />}
-        {vista === 'fiados' && <CreditsView />}
-        {vista === 'gastos' && <ExpensesView />}
-        {vista === 'caja' && <CashView />}
-        {vista === 'inventario' && <InventoryManager />}
-        {vista === 'controles' && controlesActivo && <ControlesView />}
-        {vista === 'carta' && esAdmin && esRestaurante && <CartaHoyView />}
-        {vista === 'cocina' && esRestaurante && <SalidaCocinaView />}
-        {vista === 'mermas' && <WastageView />}
-        {vista === 'reportes' && <ReportsView />}
-        {vista === 'actividad' && esAdmin && <ActivityView />}
-        {vista === 'vendedores' && esAdmin && <UsersManager />}
-        {vista === 'negocio' && esAdmin && <BusinessView />}
-        {vista === 'respaldo' && esAdmin && <BackupView />}
-        {vista === 'nube' && esAdmin && <SyncView />}
-      </main>
+      <div className="flex min-h-0 flex-1">
+        <main className="flex-1 overflow-auto">
+          {vista === 'mesas' && esRestaurante && <MesasView />}
+          {vista === 'domicilios' && esRestaurante && <DomiciliosView />}
+          {vista === 'ventas' && <SalesView />}
+          {vista === 'historial' && <SalesHistory />}
+          {vista === 'cotizaciones' && <QuotesView />}
+          {vista === 'fiados' && <CreditsView />}
+          {vista === 'gastos' && <ExpensesView />}
+          {vista === 'caja' && <CashView />}
+          {vista === 'inventario' && <InventoryManager />}
+          {vista === 'controles' && controlesActivo && <ControlesView />}
+          {vista === 'carta' && esAdmin && esRestaurante && <CartaHoyView />}
+          {vista === 'cocina' && esRestaurante && <SalidaCocinaView />}
+          {vista === 'mermas' && <WastageView />}
+          {vista === 'reportes' && <ReportsView />}
+          {vista === 'actividad' && esAdmin && <ActivityView />}
+          {vista === 'vendedores' && esAdmin && <UsersManager />}
+          {vista === 'negocio' && esAdmin && <BusinessView />}
+          {vista === 'respaldo' && esAdmin && <BackupView />}
+          {vista === 'nube' && esAdmin && <SyncView />}
+        </main>
+        {/* PRP-032 (0029): ventas esperando su transferencia, al lado de donde se cobra. */}
+        {(vista === 'ventas' || vista === 'mesas') && <PanelEspera />}
+      </div>
       {/* PRP-032: pagos recibidos por transferencia (aviso flotante y bandeja). */}
       <AvisosPagos />
       <BandejaPagos />
+      <VigiaEspera />
     </div>
   );
 }

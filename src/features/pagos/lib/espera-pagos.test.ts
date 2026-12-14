@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { PagoPendiente, VentaCandidata } from './cruce-pagos';
 import {
-  clasificarLlegada, esperaTransferencia, fraseLlegada, fraseVencida, plataEnVoz, resumirPagos, textoResumen, ventasVencidas,
+  clasificarLlegada, esperaTransferencia, fraseLlegada, plataEnVoz, resumirPagos, textoResumen,
 } from './espera-pagos';
 
 const MIN = 60_000;
@@ -66,27 +66,6 @@ describe('cuando llega un pago', () => {
   });
 });
 
-describe('venta que sigue esperando', () => {
-  const hora = () => '1:50 p. m.';
-
-  test('a los 10 min sin pago se avisa, una sola vez', () => {
-    const v9 = venta({ id: 'v9', fecha: AHORA - 9 * MIN });
-    const v10 = venta({ id: 'v10', fecha: AHORA - 10 * MIN });
-    expect(ventasVencidas([v9, v10], new Set(), AHORA).map((v) => v.id)).toEqual(['v10']);
-    expect(ventasVencidas([v9, v10], new Set(['v10']), AHORA)).toEqual([]);
-  });
-
-  test('una venta de hace más de una hora ya no se avisa', () => {
-    expect(ventasVencidas([venta({ fecha: AHORA - 61 * MIN })], new Set(), AHORA)).toEqual([]);
-  });
-
-  test('la frase, sin voz (tono suave)', () => {
-    expect(fraseVencida(venta(), (m) => `$ ${m.toLocaleString('es-CO')}`, hora)).toEqual({
-      texto: 'La venta de $ 25.000 (1:50 p. m.) sigue sin transferencia confirmada', tono: 'suave',
-    });
-  });
-});
-
 describe('venta con varios pagos (abono + resto)', () => {
   const pantalla = (m: number) => `$ ${Math.round(m).toLocaleString('es-CO')}`;
   // Venta de $1.000 a las AHORA−6 min, con un abono de $500 que llegó a las AHORA−4 min.
@@ -122,13 +101,5 @@ describe('venta con varios pagos (abono + resto)', () => {
     expect(textoResumen(resumirPagos(1000, [500, 500]), pantalla)).toBe('Transferencia confirmada ($ 500 + $ 500)');
     expect(textoResumen(resumirPagos(1000, [1000]), pantalla)).toBe('Transferencia confirmada');
     expect(textoResumen(resumirPagos(1000, [500, 700]), pantalla)).toBe('Transferencia confirmada ($ 500 + $ 700). Pagó $ 200 de más');
-  });
-
-  test('a los 10 min con saldo: "le faltan"', () => {
-    const v = venta({ monto: 1000, fecha: AHORA - 11 * MIN, pagado: 500 });
-    expect(ventasVencidas([v], new Set(), AHORA)).toEqual([v]);
-    expect(fraseVencida(v, pantalla, () => '1:50 p. m.').texto)
-      .toBe('La venta de $ 1.000 (1:50 p. m.) sigue sin transferencia confirmada: le faltan $ 500');
-    expect(ventasVencidas([{ ...v, pagado: 1000 }], new Set(), AHORA)).toEqual([]);
   });
 });

@@ -50,6 +50,8 @@ export interface VentaCandidata {
   pagado?: number;
   /** Cuándo llegó el último abono asignado (ms). */
   ultimoAbono?: number | null;
+  /** PRP-032 (0029): null = venta normal; 'esperando' | 'confirmada' (las anuladas no llegan aquí). */
+  estadoPago?: string | null;
 }
 
 /** Lo que le falta a la venta. Negativo = pagó de más. */

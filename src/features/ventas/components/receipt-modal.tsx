@@ -126,8 +126,9 @@ export function ReceiptModal({ venta, forma, vendedorNombre, clienteNombre, onCl
           <PieRecibo formato={formato} />
         </div>
 
-        {/* PRP-032: fuera del recibo impreso. "Esperando transferencia de $Y" hasta que llegue. */}
-        <EsperaTransferencia ventaId={venta.id} />
+        {/* PRP-032: fuera del recibo impreso. "Esperando transferencia de $Y" hasta que llegue;
+            minimizar = cerrar este modal (la venta sigue en el panel "Esperando pago"). */}
+        <EsperaTransferencia ventaId={venta.id} onMinimizar={onClose} />
 
         <div className="mt-4 flex gap-2">
           <button

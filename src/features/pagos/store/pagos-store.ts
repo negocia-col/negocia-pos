@@ -27,6 +27,10 @@ interface EstadoPagos {
   bandejaAbierta: boolean;
   /** El pago que se quiere asignar al abrir la bandeja desde un aviso. */
   enFoco: string | null;
+  /** PRP-032 (0029): la última vuelta del motor no llegó a la web (las transferencias no pueden llegar). */
+  sinInternet: boolean;
+  /** PRP-032 (0029): ventas esperando pago y cuántas pasaron los 10 min (para el botón "Pagos"). */
+  esperando: { cantidad: number; enAlerta: number };
 }
 
 export const usePagosStore = create<EstadoPagos>(() => ({
@@ -35,6 +39,8 @@ export const usePagosStore = create<EstadoPagos>(() => ({
   version: 0,
   bandejaAbierta: false,
   enFoco: null,
+  sinInternet: false,
+  esperando: { cantidad: 0, enAlerta: 0 },
 }));
 
 /** Máximo de avisos apilados en pantalla. */
@@ -69,4 +75,15 @@ export function cerrarBandeja(): void {
 
 export function marcarCambio(sinVenta: number): void {
   usePagosStore.setState((s) => ({ sinVenta, version: s.version + 1 }));
+}
+
+export function marcarRed(enLinea: boolean): void {
+  if (usePagosStore.getState().sinInternet === !enLinea) return;
+  usePagosStore.setState({ sinInternet: !enLinea });
+}
+
+export function marcarEsperando(cantidad: number, enAlerta: number): void {
+  const e = usePagosStore.getState().esperando;
+  if (e.cantidad === cantidad && e.enAlerta === enAlerta) return;
+  usePagosStore.setState({ esperando: { cantidad, enAlerta } });
 }

@@ -87,6 +87,22 @@ export interface VentaRegistrada {
   canal?: 'domicilio' | null;
   domiciliarioNombre?: string | null;
   valorDomicilio?: number;
+  /** PRP-032 (0029): 'esperando' = se cobró con una forma que se confirma por correo. */
+  estadoPago?: 'esperando' | null;
+}
+
+/**
+ * PRP-032 (0029): la venta queda ESPERANDO su pago si se cobra (no fiado) con
+ * una forma que se confirma por correo (ya le llegó algún pago). Un domicilio
+ * cuya transferencia ya se confirmó no espera. Se decide DENTRO del INSERT.
+ */
+function estadoPagoAlVender(formaId: string | null, esCredito: boolean, domicilioId: string | null) {
+  if (!formaId || esCredito) return null;
+  const domicilioPagado = domicilioId
+    ? sql` AND NOT EXISTS (SELECT 1 FROM domicilios d WHERE d.id = ${domicilioId} AND d.pago_id IS NOT NULL)`
+    : sql``;
+  return sql`(CASE WHEN EXISTS (SELECT 1 FROM pagos_recibidos p WHERE p.forma_pos_id = ${formaId})${domicilioPagado}
+              THEN 'esperando' END)`;
 }
 
 /** PRP-033: columnas de la venta de un domicilio (el valor, solo si quedó liquidado por ESTA venta). */
@@ -119,6 +135,8 @@ export interface Venta {
   mesaNombre: string | null;
   meseroNombre: string | null;
   propina: number;
+  /** PRP-032 (0029): null = normal; 'esperando' | 'confirmada' | 'anulada'. */
+  estadoPago: string | null;
 }
 
 export interface LineaVenta {
@@ -193,6 +211,7 @@ export async function registrarVenta(
       metodoPagoId: data.metodoPagoId ?? null,
       metodoTipo: (data.metodoTipo ?? null) as 'efectivo' | 'transferencia' | 'tarjeta' | 'fiado' | null,
       esCredito: data.esCredito ?? false,
+      estadoPago: estadoPagoAlVender(data.metodoPagoId ?? null, data.esCredito ?? false, dom?.domicilioId ?? null),
       ...(mesa && {
         mesaNombre: mesa.mesaNombre,
         meseroNombre: mesa.meseroNombre,
@@ -217,7 +236,8 @@ export async function registrarVenta(
   avisarVentaRegistrada(saleId);
 
   // El número quedó asignado dentro de la transacción: se lee para el recibo.
-  const [fila] = await db.select({ consecutivo: sales.consecutivo }).from(sales).where(eq(sales.id, saleId));
+  const [fila] = await db.select({ consecutivo: sales.consecutivo, estadoPago: sales.estadoPago })
+    .from(sales).where(eq(sales.id, saleId));
   return {
     id: saleId,
     consecutivo: fila?.consecutivo ?? null,
@@ -225,6 +245,7 @@ export async function registrarVenta(
     total,
     metodoPago: data.metodoPago,
     items: data.items,
+    estadoPago: fila?.estadoPago === 'esperando' ? 'esperando' : null,
     ...(mesa && !dom && { mesaNombre: mesa.mesaNombre, meseroNombre: mesa.meseroNombre, propina: mesa.propina }),
     ...(dom && { canal: 'domicilio' as const, domiciliarioNombre: dom.domiciliarioNombre, valorDomicilio: dom.valorDomicilio }),
   };
@@ -264,6 +285,7 @@ export async function listarVentas(limite = 100): Promise<Venta[]> {
     mesaNombre: f.mesaNombre,
     meseroNombre: f.meseroNombre,
     propina: f.propina,
+    estadoPago: f.estadoPago,
   }));
 }
 

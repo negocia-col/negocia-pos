@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, or } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { nombresPorId, porIds } from '@/db/consultas';
 import { cashBase, cashCounts, sales, saleItems, expenses, creditPayments, returns, users } from '@/db/schema';
@@ -31,6 +31,8 @@ export interface ResumenCaja extends EstadoCaja {
   domiciliosHoy: number;
   /** baseHoy + ventas en efectivo + propinas + abonos + domicilios − gastos − devoluciones del día. */
   efectivoEsperado: number;
+  /** PRP-032 (0029): ventas esperando su transferencia: no están en el esperado. */
+  pendientesConfirmar: { cantidad: number; monto: number };
 }
 
 /** Lee la base recurrente y la que aplica hoy. */
@@ -57,10 +59,12 @@ async function movimientosDeHoy(inicio: Date) {
     db
       .select({
         id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total, propina: sales.propina,
-        canal: sales.canal,
+        canal: sales.canal, valorDomicilio: sales.valorDomicilio, estadoPago: sales.estadoPago,
+        confirmadoPor: sales.confirmadoPor, confirmadoAt: sales.confirmadoAt,
       })
       .from(sales)
-      .where(gte(sales.fecha, inicio)),
+      // PRP-032: también las que esperan pago (de cualquier día) y las cobradas hoy "de otra forma".
+      .where(or(gte(sales.fecha, inicio), eq(sales.estadoPago, 'esperando'), gte(sales.confirmadoAt, inicio))),
     db.select({ fecha: expenses.fecha, monto: expenses.monto }).from(expenses).where(gte(expenses.fecha, inicio)),
     // Solo los abonos cobrados en ESTA caja (origen null): los que bajaron de
     // la web o de otra caja no entraron por este cajón (PRP-029 · Fase 7).
@@ -96,7 +100,9 @@ export async function resumenCajaHoy(): Promise<ResumenCaja> {
       idsDevueltos.filter((id) => !yaCargadas.has(id)),
       (bloque) =>
         db
-          .select({ id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total })
+          .select({
+            id: sales.id, fecha: sales.fecha, metodoPago: sales.metodoPago, total: sales.total, estadoPago: sales.estadoPago,
+          })
           .from(sales)
           .where(inArray(sales.id, bloque)),
     ),

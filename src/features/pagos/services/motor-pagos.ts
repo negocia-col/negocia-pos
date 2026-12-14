@@ -21,6 +21,8 @@ export interface DepsMotorPagos {
   escucharRed(alConectar: () => void): () => void;
   /** Avisa cada venta registrada. Devuelve cómo dejar de escuchar. */
   escucharVentas(alVender: () => void): () => void;
+  /** PRP-032 (0029): si la última vuelta llegó a la web (false = las transferencias no pueden llegar). */
+  alCambiarRed?(enLinea: boolean): void;
 }
 
 export const INTERVALO_PAGOS = 10_000;
@@ -58,16 +60,19 @@ export function crearMotorPagos(deps: DepsMotorPagos): MotorPagos {
       return SIN_NUBE;
     }
     if (!deps.enLinea()) {
+      deps.alCambiarRed?.(false);
       await deps.local().catch(() => undefined);
       fallos++;
       return esperaPagos(fallos);
     }
     try {
       await deps.vuelta(token);
+      deps.alCambiarRed?.(true);
       fallos = 0;
       return INTERVALO_PAGOS;
     } catch (e) {
       // Sin internet (o la web falló): lo local sigue; se reintenta con calma.
+      deps.alCambiarRed?.(false);
       await deps.local().catch(() => undefined);
       fallos++;
       return e instanceof SinConexion ? esperaPagos(fallos) : esperaPagos(fallos + 2);

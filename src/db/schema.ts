@@ -177,6 +177,18 @@ export const sales = sqliteTable('sales', {
    */
   valorDomicilio: real('valor_domicilio').notNull().default(0),
   valorDomicilioDe: text('valor_domicilio_de', { enum: ['negocio', 'domiciliario'] }),
+  /**
+   * PRP-032 (0029): null = venta normal. 'esperando' = se cobró con una forma que
+   * se confirma por correo y aún no llega el pago (no cuenta como cobrada).
+   */
+  estadoPago: text('estado_pago', { enum: ['esperando', 'confirmada', 'anulada'] }),
+  confirmadoPor: text('confirmado_por', { enum: ['auto', 'cajero', 'otra_forma', 'admin'] }),
+  /** Cuándo se confirmó o se anuló (ms). */
+  confirmadoAt: integer('confirmado_at', { mode: 'timestamp_ms' }),
+  /** El admin que la confirmó con su PIN. */
+  confirmadoAdminId: text('confirmado_admin_id'),
+  /** La forma por transferencia que se esperaba, si al final se cobró de otra forma. */
+  formaEsperadaId: text('forma_esperada_id'),
 });
 
 export const saleItems = sqliteTable('sale_items', {
@@ -609,4 +621,18 @@ export const pagosRecibidos = sqliteTable('pagos_recibidos', {
 export const ventasEsperaAvisada = sqliteTable('ventas_espera_avisada', {
   ventaId: text('venta_id').primaryKey(),
   avisadaAt: integer('avisada_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** PRP-032 (0029): el tono de los 5 min ya sonó para esta venta (una sola vez). */
+export const ventasEsperaTono = sqliteTable('ventas_espera_tono', {
+  ventaId: text('venta_id').primaryKey(),
+  sonadoAt: integer('sonado_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+/** PRP-032 (0029): ventas que esperaban pago y se anularon (quién, cuándo, por qué). */
+export const ventasAnuladas = sqliteTable('ventas_anuladas', {
+  ventaId: text('venta_id').primaryKey(),
+  anuladaAt: integer('anulada_at', { mode: 'timestamp_ms' }).notNull(),
+  vendedorId: text('vendedor_id'),
+  motivo: text('motivo'),
 });

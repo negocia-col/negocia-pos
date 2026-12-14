@@ -10,6 +10,7 @@ import {
   type Cruce, type DomicilioCandidato, type PagoPendiente, type VentaCandidata,
 } from '../lib/cruce-pagos';
 import { sqlAsignarEnPartes, sqlAsignarVenta, sqlEnlazarDomiciliosLiquidados, sqlMarcarAnunciado, sqlMarcarSinVenta } from './pagos-sql';
+import { sqlAjustarEstadosPago } from './estado-pago-sql';
 
 // Dentro de una subconsulta en la LISTA de columnas, drizzle escribe la columna
 // sin tabla ("id"), y SQLite la toma de la subconsulta: siempre con tabla, a mano.
@@ -42,17 +43,20 @@ const ultimoAbonoDe = sql<number | null>`(SELECT MAX(p.recibido_en) FROM pagos_r
  * Ventas con SALDO (lo que pagó el cliente menos los pagos ya asignados), no
  * fiadas y con forma de cobro, hechas desde `desde` (ms) o con un abono desde
  * entonces. Una venta de un domicilio que ya tiene pago se enlaza por su lado.
+ * Una venta anulada (PRP-032, 0029) ya no espera nada.
  */
 export async function ventasConSaldo(desde: number, limite = 200): Promise<VentaCandidata[]> {
   const filas = await getDb()
     .select({
       id: sales.id, total: sales.total, propina: sales.propina, valorDomicilio: sales.valorDomicilio,
       formaPosId: sales.metodoPagoId, fecha: sales.fecha, pagado: pagadoDe, ultimoAbono: ultimoAbonoDe,
+      estadoPago: sales.estadoPago,
     })
     .from(sales)
     .where(and(
       or(gte(sales.fecha, new Date(desde)), sql`${ultimoAbonoDe} >= ${desde}`),
       eq(sales.esCredito, false), isNotNull(sales.metodoPagoId),
+      sql`COALESCE(${sales.estadoPago}, '') <> 'anulada'`,
       sql`${sales.total} + ${sales.propina} + ${sales.valorDomicilio} - ${pagadoDe} > 0.005`,
       sql`NOT EXISTS (SELECT 1 FROM pedidos pe JOIN domicilios d ON d.pedido_id = pe.id
                       WHERE pe.venta_id = ${sales.id} AND d.pago_id IS NOT NULL)`,
@@ -62,6 +66,7 @@ export async function ventasConSaldo(desde: number, limite = 200): Promise<Venta
   return filas.map((f) => ({
     id: f.id, monto: montoDeVenta(f), formaPosId: f.formaPosId, fecha: f.fecha.getTime(),
     pagado: Number(f.pagado ?? 0), ultimoAbono: f.ultimoAbono === null ? null : Number(f.ultimoAbono),
+    estadoPago: f.estadoPago,
   }));
 }
 
@@ -100,9 +105,16 @@ async function aplicar(c: Cruce): Promise<boolean> {
 /**
  * El cruce automático. Corre cuando baja un pago y cuando se registra una venta
  * (las dos direcciones usan la misma regla). Primero enlaza los domicilios ya
- * liquidados con el pago que los había confirmado.
+ * liquidados con el pago que los había confirmado. Al final, las ventas que
+ * esperaban pago y quedaron cubiertas pasan solas a confirmadas (PRP-032, 0029).
  */
 export async function correrCruce(ahora: number = Date.now()): Promise<Asignacion[]> {
+  const hechas = await cruzarPagos(ahora);
+  await ejecutarTransaccion(sqlAjustarEstadosPago(ahora));
+  return hechas;
+}
+
+async function cruzarPagos(ahora: number): Promise<Asignacion[]> {
   await ejecutarTransaccion([sqlEnlazarDomiciliosLiquidados()]);
   const pagos = await pagosSueltos(ahora - VENTANA_DOMICILIO_MS);
   if (pagos.length === 0) return [];
@@ -131,7 +143,8 @@ export async function correrCruce(ahora: number = Date.now()): Promise<Asignacio
 
 /** El cajero asigna el pago a una venta. Lanza un Error legible si no se pudo. */
 export async function asignarPagoAVenta(pagoId: string, ventaId: string): Promise<void> {
-  await ejecutarTransaccion([sqlAsignarVenta(pagoId, ventaId, 'cajero')]);
+  // En la MISMA transacción: si el pago completa la venta, queda confirmada.
+  await ejecutarTransaccion([sqlAsignarVenta(pagoId, ventaId, 'cajero'), ...sqlAjustarEstadosPago(Date.now())]);
   const [f] = await getDb().select({ venta: pagosRecibidos.ventaId }).from(pagosRecibidos).where(eq(pagosRecibidos.id, pagoId));
   if (f?.venta === ventaId) return;
   if (f?.venta) throw new Error('Este pago ya quedó en otra venta.');

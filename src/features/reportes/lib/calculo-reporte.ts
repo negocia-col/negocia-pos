@@ -3,6 +3,7 @@ import type {
   Reporte, ReporteVentas, ReporteGastos, ReporteDevoluciones, ReporteIngresos,
 } from '../services/reports-repo';
 import { valorDelNegocio } from '@/features/domicilios/lib/domicilios';
+import { cuentaComoCobrada } from '@/features/pagos/lib/venta-esperando';
 
 /** Filas ya cargadas de la base, con solo las columnas que usa el cálculo. */
 export interface FilasReporte {
@@ -11,6 +12,8 @@ export interface FilasReporte {
     metodoPagoId?: string | null; metodoTipo?: string | null;
     /** PRP-033: domicilio. Su valor va aparte del total; suma solo si es del negocio. */
     canal?: string | null; valorDomicilio?: number | null; valorDomicilioDe?: string | null;
+    /** PRP-032 (0029): 'esperando' o 'anulada' = despachada pero NO cobrada. */
+    estadoPago?: string | null;
   }[];
   /** `costoUnit`: costo del producto al vender; null en datos viejos (cae al costo actual). */
   items: { saleId: string; productId: string; cantidad: number; precioUnit: number; costoUnit?: number | null }[];
@@ -134,7 +137,9 @@ export function calcularReporte(f: FilasReporte, desde: Date | null): ResultadoR
   }
 
   // CONTADO: ventas pagadas de una vez (todo menos fiado). El fiado queda pendiente.
-  const ventasContadoRango = ventasRows.filter((v) => esContadoTipo(tipoDeVenta(v)));
+  // PRP-032: una venta esperando su transferencia (o anulada) no está cobrada.
+  const ventasContadoRango = ventasRows.filter((v) => esContadoTipo(tipoDeVenta(v)) && cuentaComoCobrada(v.estadoPago));
+  const porConfirmarRango = ventasRows.filter((v) => v.estadoPago === 'esperando');
   const saleIdsContadoRango = new Set(ventasContadoRango.map((v) => v.id));
   const ingresoContado = ventasContadoRango.reduce((a, v) => a + v.total, 0);
   const gananciaContado = f.items
@@ -155,7 +160,8 @@ export function calcularReporte(f: FilasReporte, desde: Date | null): ResultadoR
   }
 
   // Devoluciones de CONTADO en el periodo: revierten plata y ganancia (las de fiado bajan el saldo).
-  const tipoPorVenta = new Map(f.ventas.map((v) => [v.id, tipoDeVenta(v)]));
+  // Una venta que nunca se cobró (anulada) no devuelve plata.
+  const tipoPorVenta = new Map(f.ventas.filter((v) => cuentaComoCobrada(v.estadoPago)).map((v) => [v.id, tipoDeVenta(v)]));
   // Precio y costo de la línea vendida de esa venta+producto.
   const lineaVendida = new Map(
     f.items.map((it) => [`${it.saleId}|${it.productId}`, { precio: it.precioUnit, costo: costoDeLinea(it) }])
@@ -182,6 +188,10 @@ export function calcularReporte(f: FilasReporte, desde: Date | null): ResultadoR
     contado: ingresoContado,
     abonos: abonosMonto,
     total: ingresoContado + abonosMonto - devueltoMonto,
+    porConfirmar: {
+      monto: porConfirmarRango.reduce((a, v) => a + v.total, 0),
+      cantidad: porConfirmarRango.length,
+    },
   };
   const gananciaBruta = gananciaContado + gananciaAbonos - devueltoGanancia;
 

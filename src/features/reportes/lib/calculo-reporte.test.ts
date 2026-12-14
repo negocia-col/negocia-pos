@@ -56,7 +56,7 @@ describe('calcularReporte', () => {
   it('sin datos, todo en cero excepto la foto de inventario', () => {
     const r = calcularReporte(filas(), null);
     expect(r.ventas.total).toBe(0);
-    expect(r.ingresos).toEqual({ contado: 0, abonos: 0, total: 0 });
+    expect(r.ingresos).toEqual({ contado: 0, abonos: 0, total: 0, porConfirmar: { monto: 0, cantidad: 0 } });
     expect(r.gananciaBruta).toBe(0);
     expect(r.utilidadNeta).toBe(0);
     // Solo activos: p1 10×600 + p2 2×1000; el inactivo no cuenta.
@@ -72,9 +72,38 @@ describe('calcularReporte', () => {
       desdeHoy
     );
     expect(r.ventas).toMatchObject({ total: 3000, numVentas: 1, efectivo: 3000 });
-    expect(r.ingresos).toEqual({ contado: 3000, abonos: 0, total: 3000 });
+    expect(r.ingresos).toEqual({ contado: 3000, abonos: 0, total: 3000, porConfirmar: { monto: 0, cantidad: 0 } });
     expect(r.gananciaBruta).toBe(1200); // (1000 − 600) × 3
     expect(r.utilidadNeta).toBe(1200);
+  });
+
+  it('PRP-032: venta esperando su transferencia: despachada, NO cobrada; confirmada sí cuenta', () => {
+    const base = {
+      items: [{ saleId: 'v1', productId: 'p1', cantidad: 3, precioUnit: 1000 }],
+      devoluciones: [],
+    };
+    const esperando = calcularReporte(filas({
+      ...base, ventas: [{ id: 'v1', fecha: hoy, total: 3000, metodoPago: 'transferencia', estadoPago: 'esperando' }],
+    }), desdeHoy);
+    expect(esperando.ventas).toMatchObject({ total: 3000, transferencia: 3000 });
+    expect(esperando.ingresos).toEqual({ contado: 0, abonos: 0, total: 0, porConfirmar: { monto: 3000, cantidad: 1 } });
+    expect(esperando.gananciaBruta).toBe(0);
+    const confirmada = calcularReporte(filas({
+      ...base, ventas: [{ id: 'v1', fecha: hoy, total: 3000, metodoPago: 'transferencia', estadoPago: 'confirmada' }],
+    }), desdeHoy);
+    expect(confirmada.ingresos).toEqual({ contado: 3000, abonos: 0, total: 3000, porConfirmar: { monto: 0, cantidad: 0 } });
+    expect(confirmada.gananciaBruta).toBe(1200);
+  });
+
+  it('PRP-032: venta anulada (devolución completa) no suma ni resta plata', () => {
+    const r = calcularReporte(filas({
+      ventas: [{ id: 'v1', fecha: hoy, total: 3000, metodoPago: 'transferencia', estadoPago: 'anulada' }],
+      items: [{ saleId: 'v1', productId: 'p1', cantidad: 3, precioUnit: 1000 }],
+      devoluciones: [{ saleId: 'v1', productId: 'p1', cantidad: 3, fecha: hoy }],
+    }), desdeHoy);
+    expect(r.ingresos.total).toBe(0);
+    expect(r.devoluciones.monto).toBe(0);
+    expect(r.gananciaBruta).toBe(0);
   });
 
   it('venta fiada con abono parcial: la ganancia se prorratea por lo abonado', () => {
@@ -90,7 +119,7 @@ describe('calcularReporte', () => {
     );
     expect(r.ventas).toMatchObject({ total: 10000, credito: 10000 });
     // El fiado nuevo no es ingreso: solo entra el abono.
-    expect(r.ingresos).toEqual({ contado: 0, abonos: 2500, total: 2500 });
+    expect(r.ingresos).toEqual({ contado: 0, abonos: 2500, total: 2500, porConfirmar: { monto: 0, cantidad: 0 } });
     expect(r.gananciaBruta).toBeCloseTo(1000); // 2500 × 40%
     expect(r.creditos).toEqual({ porCobrar: 7500, numDeudores: 1 });
   });
@@ -105,7 +134,7 @@ describe('calcularReporte', () => {
       desdeHoy
     );
     expect(r.devoluciones).toEqual({ monto: 1000, ganancia: 400, numDevoluciones: 1 });
-    expect(r.ingresos).toEqual({ contado: 4000, abonos: 0, total: 3000 });
+    expect(r.ingresos).toEqual({ contado: 4000, abonos: 0, total: 3000, porConfirmar: { monto: 0, cantidad: 0 } });
     expect(r.gananciaBruta).toBe(1200); // 1600 − 400
   });
 
@@ -142,7 +171,7 @@ describe('calcularReporte', () => {
     });
     const r = calcularReporte(base, desdeHoy);
     expect(r.ventas.numVentas).toBe(1);
-    expect(r.ingresos).toEqual({ contado: 1000, abonos: 0, total: 1000 });
+    expect(r.ingresos).toEqual({ contado: 1000, abonos: 0, total: 1000, porConfirmar: { monto: 0, cantidad: 0 } });
     expect(r.gastos.total).toBe(100);
     expect(r.devoluciones.numDevoluciones).toBe(0);
     expect(r.gananciaBruta).toBe(400);

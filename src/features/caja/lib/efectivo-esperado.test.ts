@@ -19,7 +19,45 @@ describe('calcularEfectivoEsperado', () => {
       propinasEfectivoHoy: 0,
       domiciliosHoy: 0,
       efectivoEsperado: 50000,
+      pendientesConfirmar: { cantidad: 0, monto: 0 },
     });
+  });
+
+  it('PRP-032: una venta esperando su pago no está en el cajón; sale como pendiente de confirmar', () => {
+    const r = calcularEfectivoEsperado(entrada({
+      baseHoy: 10000,
+      ventas: [
+        { id: 'e1', fecha: hoy, metodoPago: 'transferencia', total: 25000, propina: 2000, estadoPago: 'esperando' },
+        // Esperando desde ayer: sigue pendiente (cualquier día).
+        { id: 'e2', fecha: ayer, metodoPago: 'transferencia', total: 5000, estadoPago: 'esperando' },
+        { id: 'c1', fecha: hoy, metodoPago: 'transferencia', total: 9000, estadoPago: 'confirmada', confirmadoPor: 'auto' },
+      ],
+    }));
+    expect(r.efectivoEsperado).toBe(10000);
+    expect(r.pendientesConfirmar).toEqual({ cantidad: 2, monto: 32000 });
+  });
+
+  it('PRP-032: "cobrar de otra forma" en efectivo entra al cajón el día que se cobró', () => {
+    const r = calcularEfectivoEsperado(entrada({
+      ventas: [
+        { id: 'o1', fecha: ayer, metodoPago: 'efectivo', total: 7000, estadoPago: 'confirmada', confirmadoPor: 'otra_forma', confirmadoAt: hoy },
+        { id: 'o2', fecha: hoyTemprano, metodoPago: 'efectivo', total: 3000, estadoPago: 'confirmada', confirmadoPor: 'otra_forma', confirmadoAt: hoy },
+      ],
+    }));
+    expect(r.ventasEfectivoHoy).toBe(10000);
+    expect(r.pendientesConfirmar.cantidad).toBe(0);
+  });
+
+  it('PRP-032: la devolución de una venta anulada (nunca cobrada) no saca plata del cajón', () => {
+    const r = calcularEfectivoEsperado(entrada({
+      baseHoy: 20000,
+      ventas: [{ id: 'a1', fecha: hoy, metodoPago: 'efectivo', total: 4000, estadoPago: 'anulada' }],
+      devoluciones: [{ saleId: 'a1', productId: 'p1', cantidad: 1, fecha: hoy }],
+      lineas: [{ saleId: 'a1', productId: 'p1', precioUnit: 4000 }],
+    }));
+    expect(r.ventasEfectivoHoy).toBe(0);
+    expect(r.devolucionesHoy).toBe(0);
+    expect(r.efectivoEsperado).toBe(20000);
   });
 
   it('PRP-033: domicilios entran con el cuadre; la base sale el día que salió (cruza medianoche)', () => {
