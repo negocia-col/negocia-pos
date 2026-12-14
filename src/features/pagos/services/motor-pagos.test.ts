@@ -65,4 +65,22 @@ describe('motor de pagos', () => {
     expect(llamadas.vueltas).toBe(2);
     m.detener();
   });
+
+  test('avisa si llega a la web o no (el panel dice "sin internet")', async () => {
+    const red: boolean[] = [];
+    let falla = true;
+    const { d } = deps({
+      vuelta: async () => { if (falla) throw new SinConexion(); },
+      alCambiarRed: (enLinea) => red.push(enLinea),
+    });
+    const m = crearMotorPagos(d);
+    m.iniciar();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(red).toEqual([false]);
+    falla = false;
+    m.despertar();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(red).toEqual([false, true]);
+    m.detener();
+  });
 });

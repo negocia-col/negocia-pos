@@ -149,6 +149,14 @@ export function ReportsView() {
             />
           )}
           <Fila label="Total que entró" valor={formatoCOP(reporte.ingresos.total)} fuerte />
+          {/* PRP-032 (0029): transferencias que no han llegado: despachadas, no cobradas. */}
+          {reporte.ingresos.porConfirmar.cantidad > 0 && (
+            <Fila
+              label="Pendiente de confirmar"
+              valor={formatoCOP(reporte.ingresos.porConfirmar.monto)}
+              sufijo={`${reporte.ingresos.porConfirmar.cantidad} venta(s) esperando transferencia · no suman`}
+            />
+          )}
 
           <Seccion titulo="Resultado" />
           <Fila

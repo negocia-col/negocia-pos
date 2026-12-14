@@ -68,6 +68,19 @@ export async function registrarDevolucion(
   motivo: string | null,
   vendedorId: string | null = null
 ): Promise<void> {
+  await ejecutarTransaccion(await armarDevolucion(saleId, items, motivo, vendedorId));
+}
+
+/**
+ * Las sentencias de una devolución, sin ejecutarlas (para meterlas en otra
+ * transacción, p. ej. anular una venta que esperaba su pago: PRP-032).
+ */
+export async function armarDevolucion(
+  saleId: string,
+  items: ItemDevolucion[],
+  motivo: string | null,
+  vendedorId: string | null = null
+): Promise<QueryConstruible[]> {
   // Releemos el saldo devolvible para no pasarnos (otra devolución pudo ocurrir antes).
   const devolvibles = await lineasDevolvibles(saleId);
   const aDevolver = validarDevolucion(devolvibles, items);
@@ -90,9 +103,7 @@ export async function registrarDevolucion(
         fecha,
         motivo: limpio,
         vendedorId,
-      })
-    );
-    queries.push(
+      }),
       db
         .update(products)
         // A la nube viaja el movimiento, no el producto.
@@ -102,8 +113,17 @@ export async function registrarDevolucion(
       movimientoSiManejaStock(it.productId, it.cantidad, 'devolucion', returnId)
     );
   }
+  queries.push(...(await ajusteDelFiado(saleId, devolvibles, aDevolver)));
+  return queries;
+}
 
-  // Venta fiada: lo devuelto baja la deuda (precio de la línea vendida × cantidad).
+/** Venta fiada: lo devuelto baja la deuda (precio de la línea vendida × cantidad). */
+async function ajusteDelFiado(
+  saleId: string,
+  devolvibles: LineaDevolvible[],
+  aDevolver: ItemDevolucion[]
+): Promise<QueryConstruible[]> {
+  const db = getDb();
   const precios = new Map(devolvibles.map((l) => [l.saleItemId, l.precioUnit]));
   const valorDevuelto = aDevolver.reduce(
     (a, it) => a + subtotalLinea({ cantidad: it.cantidad, precioUnit: precios.get(it.saleItemId ?? '') ?? 0 }),
@@ -111,19 +131,16 @@ export async function registrarDevolucion(
   );
   const [credito] = await db.select().from(credits).where(eq(credits.saleId, saleId));
   const ajuste = calcularAjusteCredito(valorDevuelto, credito ?? null);
-  if (credito && ajuste && ajuste.aplicado > 0) {
-    // Baja el total del fiado; saldo, saldo a favor y estado se recalculan de
-    // los abonos (lo pagado no cambia). El total sí viaja a la web.
-    queries.push(
-      db
-        .update(credits)
-        .set({ montoTotal: sql`${credits.montoTotal} - ${ajuste.aplicado}`, synced: false })
-        .where(eq(credits.id, credito.id)),
-      recalcularSaldo(credito.id)
-    );
-  }
-
-  await ejecutarTransaccion(queries);
+  if (!credito || !ajuste || ajuste.aplicado <= 0) return [];
+  // Baja el total del fiado; saldo, saldo a favor y estado se recalculan de
+  // los abonos (lo pagado no cambia). El total sí viaja a la web.
+  return [
+    db
+      .update(credits)
+      .set({ montoTotal: sql`${credits.montoTotal} - ${ajuste.aplicado}`, synced: false })
+      .where(eq(credits.id, credito.id)),
+    recalcularSaldo(credito.id),
+  ];
 }
 
 /** Ids de ventas que tienen al menos una devolución (para marcarlas en el historial). */

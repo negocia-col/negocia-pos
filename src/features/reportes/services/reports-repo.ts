@@ -68,6 +68,8 @@ export interface ReporteIngresos {
   abonos: number;
   /** contado + abonos − devoluciones de contado. */
   total: number;
+  /** PRP-032 (0029): ventas esperando su transferencia. NO entran a `contado` ni a `total`. */
+  porConfirmar: { monto: number; cantidad: number };
 }
 
 export interface Reporte {
@@ -114,6 +116,7 @@ async function cargarFilas(desde: Date | null): Promise<FilasReporte> {
     id: sales.id, fecha: sales.fecha, total: sales.total, metodoPago: sales.metodoPago,
     metodoPagoId: sales.metodoPagoId, metodoTipo: sales.metodoTipo,
     canal: sales.canal, valorDomicilio: sales.valorDomicilio, valorDomicilioDe: sales.valorDomicilioDe,
+    estadoPago: sales.estadoPago,
   };
   const colsLinea = {
     saleId: saleItems.saleId, productId: saleItems.productId, cantidad: saleItems.cantidad,

@@ -2,6 +2,7 @@ import { obtenerCredencial } from '@/features/sync/services/link-repo';
 import { alRegistrarVenta } from '@/shared/lib/eventos-venta';
 import { crearMotorPagos } from './motor-pagos';
 import { procesarLocal, vueltaDePagos } from './ciclo-pagos';
+import { marcarRed } from '../store/pagos-store';
 
 /** El motor de pagos recibidos de ESTA caja, con sus piezas reales (mismo token que la sincronización). */
 export const motorPagos = crearMotorPagos({
@@ -15,4 +16,5 @@ export const motorPagos = crearMotorPagos({
     return () => window.removeEventListener('online', alConectar);
   },
   escucharVentas: (alVender) => alRegistrarVenta(() => alVender()),
+  alCambiarRed: marcarRed,
 });

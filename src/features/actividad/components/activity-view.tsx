@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { actividadPorVendedor, platosAnulados, type ActividadVendedor, type PlatoAnulado } from '../services/activity-repo';
 import type { Periodo } from '@/features/reportes/services/reports-repo';
 import { fechaHora, formatoCOP } from '@/shared/lib/format';
+import { cierresSinTransferencia, type CierreSinTransferencia } from '@/features/pagos/services/espera-actividad-repo';
 
 const PERIODOS: { id: Periodo; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
@@ -15,14 +16,16 @@ export function ActivityView() {
   const [filas, setFilas] = useState<ActividadVendedor[]>([]);
   const [cargando, setCargando] = useState(true);
   const [anulados, setAnulados] = useState<PlatoAnulado[]>([]);
+  const [cierres, setCierres] = useState<CierreSinTransferencia[]>([]);
 
   useEffect(() => {
     let vivo = true;
     setCargando(true);
-    Promise.all([actividadPorVendedor(periodo), platosAnulados(periodo)]).then(([r, a]) => {
+    Promise.all([actividadPorVendedor(periodo), platosAnulados(periodo), cierresSinTransferencia(periodo)]).then(([r, a, c]) => {
       if (vivo) {
         setFilas(r);
         setAnulados(a);
+        setCierres(c);
         setCargando(false);
       }
     });
@@ -112,6 +115,8 @@ export function ActivityView() {
 
       {/* PRP-030: platos ya enviados a cocina que se anularon con PIN de administrador. */}
       {!cargando && anulados.length > 0 && <TablaAnulados filas={anulados} />}
+      {/* PRP-032: ventas que esperaban transferencia y se cerraron sin ella. */}
+      {!cargando && cierres.length > 0 && <TablaCierres filas={cierres} />}
     </div>
   );
 }
@@ -143,6 +148,38 @@ function TablaAnulados({ filas }: { filas: PlatoAnulado[] }) {
                 <td className="px-4 py-3 text-right text-gray-300">{formatoCOP(f.valor)}</td>
                 <td className="px-4 py-3 text-gray-300">{f.motivo}</td>
                 <td className="px-4 py-3 text-gray-300">{f.autorizo}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function TablaCierres({ filas }: { filas: CierreSinTransferencia[] }) {
+  return (
+    <div className="mt-6">
+      <h3 className="mb-2 text-sm font-semibold text-white">Ventas cerradas sin transferencia ({filas.length})</h3>
+      <div className="overflow-x-auto rounded-xl border border-gray-800">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead>
+            <tr className="border-b border-gray-800 bg-gray-900 text-left text-xs uppercase tracking-wide text-gray-500">
+              <th className="px-4 py-3 font-medium">Cuándo</th>
+              <th className="px-4 py-3 font-medium">Venta</th>
+              <th className="px-4 py-3 text-right font-medium">Valor</th>
+              <th className="px-4 py-3 font-medium">Cómo</th>
+              <th className="px-4 py-3 font-medium">Quién</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr key={f.id} className="border-b border-gray-800 last:border-0">
+                <td className="px-4 py-3 text-gray-400">{fechaHora(f.fecha)}</td>
+                <td className="px-4 py-3 font-mono text-xs text-gray-300">{f.numero}</td>
+                <td className="px-4 py-3 text-right text-gray-300">{formatoCOP(f.monto)}</td>
+                <td className="px-4 py-3 text-gray-300">{f.como}</td>
+                <td className="px-4 py-3 text-gray-300">{f.quien ?? '—'}</td>
               </tr>
             ))}
           </tbody>

@@ -134,6 +134,15 @@ export function CashView() {
         </div>
       </div>
 
+      {/* PRP-032 (0029): transferencias que no han llegado. No están en el esperado ni en lo cobrado. */}
+      {resumen.pendientesConfirmar.cantidad > 0 && (
+        <div className="mt-3 rounded-xl border border-amber-700/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+          Pendiente de confirmar: {resumen.pendientesConfirmar.cantidad} venta(s) por{' '}
+          <span className="font-semibold">{formatoCOP(resumen.pendientesConfirmar.monto)}</span>
+          <span className="text-amber-300/70"> · esperando transferencia, todavía no cuentan como cobradas</span>
+        </div>
+      )}
+
       {msg && <p className="mt-3 text-sm text-green-400">{msg}</p>}
 
       {/* PRP-030 f6: cuánto costó la cocina hoy frente a lo vendido. */}

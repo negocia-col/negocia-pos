@@ -58,6 +58,14 @@ export const pendiente = (t: TablaSync) => sql`${t.synced} <> 1`;
 
 /** PRP-030: la carta del día es solo de la caja; no viaja a la web. */
 type ProductRow = Omit<typeof products.$inferSelect, 'disponibleHoy' | 'textoDelDia'>;
+/**
+ * PRP-032 (0029): la venta viaja cruda, así que `estadoPago`, `confirmadoPor`,
+ * `confirmadoAt`, `confirmadoAdminId` y `formaEsperadaId` ya van en el envío; la
+ * web hoy no los lee (su Zod los quita) y el contrato no cambia. Cambiar el
+ * estado deja la venta pendiente de subir otra vez (upsert por línea): "cobrar
+ * de otra forma" sí actualiza la forma de cobro en la web. PENDIENTE en la web:
+ * leer `estadoPago` para no contar como cobrada una venta que espera su pago.
+ */
 type SaleRow = typeof sales.$inferSelect & { vendedorNombre: string | null };
 type SaleItemRow = typeof saleItems.$inferSelect & { productoNombre: string };
 type CreditRow = typeof credits.$inferSelect & {

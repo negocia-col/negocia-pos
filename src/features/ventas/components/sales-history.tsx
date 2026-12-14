@@ -112,6 +112,13 @@ export function SalesHistory() {
                   <td className="px-4 py-3 text-gray-400">{v.clienteNombre ?? '—'}</td>
                   <td className="px-4 py-3">
                     <span className="text-gray-300">{etiquetaPago(v)}</span>
+                    {/* PRP-032: la venta espera su transferencia, o se anuló porque no llegó. */}
+                    {v.estadoPago === 'esperando' && (
+                      <span className="ml-2 rounded-full bg-amber-900/40 px-2 py-0.5 text-xs text-amber-300">esperando pago</span>
+                    )}
+                    {v.estadoPago === 'anulada' && (
+                      <span className="ml-2 rounded-full bg-red-900/40 px-2 py-0.5 text-xs text-red-300">anulada</span>
+                    )}
                     {conDevolucion.has(v.id) && (
                       <span className="ml-2 rounded-full bg-sky-900/40 px-2 py-0.5 text-xs text-sky-400">
                         ↩ devuelto

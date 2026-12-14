@@ -3,14 +3,9 @@
 // FALSA (GET/POST /api/sync/pagos según el contrato). Cubre: cruce solo, pago
 // antes que la venta, monto distinto, dos ventas iguales, venta que sigue
 // esperando, 409 de la web, sin internet y el domicilio que espera transferencia.
+// Las ventas "esperando pago" (0029) están en ventas-esperando-integracion.test.ts.
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-
-interface BaseSqlite {
-  exec(sql: string): void;
-  prepare(sql: string): { run(...p: unknown[]): unknown; all(...p: unknown[]): unknown[] };
-}
-type ModuloSqlite = { DatabaseSync: new (ruta: string) => BaseSqlite };
 
 interface PagoFalso { id: string; monto: number; remitente: string; recibido_en: string; forma_pos_id: string | null; venta: string | null }
 
@@ -45,43 +40,7 @@ vi.mock('@tauri-apps/plugin-http', () => ({
   },
 }));
 
-vi.mock('@/db', async () => {
-  const { drizzle } = await import('drizzle-orm/sqlite-proxy');
-  const schema = await import('@/db/schema');
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const { DatabaseSync } = (process as unknown as { getBuiltinModule(m: string): ModuloSqlite }).getBuiltinModule('node:sqlite');
-  const raw = new DatabaseSync(':memory:');
-  raw.exec('PRAGMA foreign_keys = ON');
-  const dir = path.resolve(process.cwd(), 'src-tauri/migrations');
-  for (const f of fs.readdirSync(dir).filter((n: string) => n.endsWith('.sql')).sort()) raw.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
-  const norm = (p: unknown[]) => p.map((v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v));
-  const db = drizzle(async (sql: string, params: unknown[], method: string) => {
-    const st = raw.prepare(sql);
-    if (method === 'run') {
-      st.run(...norm(params));
-      return { rows: [] };
-    }
-    const rows = (st.all(...norm(params)) as Record<string, unknown>[]).map((r) => Object.values(r));
-    return { rows: method === 'get' ? (rows[0] ?? []) : rows };
-  }, { schema });
-  return {
-    getDb: () => db,
-    ejecutarTransaccion: async (qs: { toSQL(): { sql: string; params: unknown[] } }[]) => {
-      raw.exec('BEGIN');
-      try {
-        for (const q of qs) {
-          const c = q.toSQL();
-          raw.prepare(c.sql).run(...norm(c.params));
-        }
-        raw.exec('COMMIT');
-      } catch (e) {
-        raw.exec('ROLLBACK');
-        throw e;
-      }
-    },
-  };
-});
+vi.mock('@/db', async () => (await import('@/features/pagos/test/db-memoria')).crearDbMemoria());
 
 import { getDb } from '@/db';
 import { business, cloudLink, pagosRecibidos, paymentMethods } from '@/db/schema';
@@ -145,6 +104,7 @@ describe('pagos recibidos en la caja', () => {
     expect(ultimoAviso()).toMatchObject({ tono: 'ok', texto: 'Llegó la transferencia de $ 25.000 de Yojhan Castro' });
     expect(await estadoEsperaVenta(v)).toEqual({
       tipo: 'transferencia', resumen: { tipo: 'completa', monto: 25000, pagos: [25000] }, remitente: 'Yojhan Castro',
+      esperando: false,
     });
   });
 
@@ -208,15 +168,11 @@ describe('pagos recibidos en la caja', () => {
     await asignarPagoAVenta(tercero, v1).catch(() => undefined);
   });
 
-  test('venta que sigue esperando a los 10 min: aviso suave, una sola vez, sin voz', async () => {
+  test('venta que sigue esperando a los 10 min: ya no sale un aviso suave (la muestra el panel en rojo), sin voz', async () => {
     const v = await vender(3300);
     const dichos = web.dicho.length;
     await procesarLocal(Date.now() + 11 * MIN);
-    expect(usePagosStore.getState().avisos.find((a) => a.clave === `venta:${v}`)).toMatchObject({ tono: 'suave' });
-    expect(ultimoAviso()?.texto).toMatch(/^La venta de \$ 3\.300 \(.+\) sigue sin transferencia confirmada$/);
-    const avisos = usePagosStore.getState().avisos.length;
-    await procesarLocal(Date.now() + 12 * MIN);
-    expect(usePagosStore.getState().avisos.length).toBe(avisos);
+    expect(usePagosStore.getState().avisos.find((a) => a.clave === `venta:${v}`)).toBeUndefined();
     expect(web.dicho.length).toBe(dichos);
   });
 
